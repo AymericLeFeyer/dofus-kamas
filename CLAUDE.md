@@ -15,6 +15,11 @@ Outil perso de suivi de farm Dofus : kamas/heure par sous-zone, team de 8 persos
 - Éklâmes : absentes des drops DofusDB, ajoutées à chaque zone au palier du niveau max de ses monstres (`eklameFor`).
 - Archimonstres (`isMiniBoss`), monstres de quête et cachés : pas comptés dans les taux.
 
+## Doob (doob-dofus.github.io)
+- Ses kamas/h par zone (B8) sont lus dans le bloc JSON `<script id="farm-data">` de sa page d'accueil (`measured` : n nom, r région, k kamas/combat, h kamas/h, d date des prix, u fiche) — `server/doob.ts`.
+- Relu au plus une fois par jour (cache dans `settings.doob`), 10 min entre deux tentatives après une erreur. Rapprochement : nom + région, sinon nom contenu dans la région.
+- Usage perso uniquement (ses CGU interdisent la réutilisation de ses mesures) : on ne garde que le chiffre, attribué à Doob, jamais republié.
+
 ## Points d'attention
 - `PUT /api/sessions/:id` est partiel : aucun défaut zod (sinon les champs absents sont écrasés). Les drops se modifient un par un (`PUT /api/sessions/:id/drops/:item`).
 - Prix : un relevé par objet et par jour (une correction le même jour remplace le relevé).

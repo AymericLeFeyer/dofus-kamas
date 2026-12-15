@@ -12,6 +12,10 @@ export const useMeta = () => useQuery({
 export const useZones = () => useQuery({ queryKey: ['zones'], queryFn: () => api<ZoneSummary[]>('/api/zones') });
 export const useZone = (id: number) => useQuery({ queryKey: ['zone', id], queryFn: () => api<ZoneDetail>(`/api/zones/${id}`), staleTime: 5_000 });
 export const useOverview = () => useQuery({ queryKey: ['overview'], queryFn: () => api<Overview>('/api/overview') });
+export interface DoobData { at: string | null; error: string | null; zones: Record<number, { kph: number; kpi: number; date: string | null; name: string; url: string }>; unmatched: string[] }
+export const useDoob = () => useQuery({ queryKey: ['doob'], queryFn: () => api<DoobData>('/api/doob'), staleTime: 10 * 60_000,
+  // première lecture du site de Doob : on relit tant qu'il n'y a pas de données
+  refetchInterval: (q) => (q.state.data && !q.state.data.at && !q.state.data.error ? 3000 : false) });
 export const usePrices = () => useQuery({ queryKey: ['prices'], queryFn: () => api<PriceRow[]>('/api/prices') });
 
 export const useRefresh = () => {

@@ -2,10 +2,10 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Search, Swords, CheckCircle2 } from 'lucide-react';
-import { PageHeader, Segmented, Panel, Empty, Notice, cx } from 'vibe-design';
-import { useMeta, useOverview, useZones } from '@/lib/queries';
+import { PageHeader, Segmented, Panel, Empty, Notice, cx, fmt } from 'vibe-design';
+import { useDoob, useMeta, useOverview, useZones } from '@/lib/queries';
 import { evaluate } from '@shared/farm.ts';
-import { kamas } from '@/lib/format';
+import { dateTimeFr, kamas } from '@/lib/format';
 
 const BANDS = [
   { value: 'all', label: 'Tous', min: 0, max: 999 },
@@ -17,6 +17,12 @@ const BANDS = [
 ] as const;
 type Band = (typeof BANDS)[number]['value'];
 
+/** Case à cocher gardée sur l'appareil. */
+function useStored(key: string, def: boolean): [boolean, (v: boolean) => void] {
+  const [v, setV] = useState(() => { const s = localStorage.getItem(key); return s == null ? def : s === '1'; });
+  return [v, (x: boolean) => { setV(x); localStorage.setItem(key, x ? '1' : '0'); }];
+}
+
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 export function Zones() {
@@ -27,6 +33,12 @@ export function Zones() {
   const [band, setBand] = useState<Band>(() => (localStorage.getItem('farm:band') as Band) || '1');
   const [dungeons, setDungeons] = useState(false);
   const [measured, setMeasured] = useState(false);
+  // colonnes affichées, gardées sur l'appareil
+  const [showMine, setShowMine] = useStored('farm:mine', true);
+  const [showDoob, setShowDoob] = useStored('farm:doob', false);
+  const [showMobs, setShowMobs] = useStored('farm:mobs', true);
+  const doob = useDoob();
+  const dz = showDoob ? doob.data?.zones ?? {} : {};
 
   const kph = useMemo(() => {
     const out = new Map<number, number>();
@@ -45,8 +57,8 @@ export function Zones() {
     const nq = norm(q.trim());
     return (zones.data ?? []).filter((z) =>
       (nq ? norm(`${z.name} ${z.areaName}`).includes(nq) : z.level >= b.min && z.level <= b.max)
-      && (dungeons || !z.dungeon) && (!measured || z.sessions > 0));
-  }, [zones.data, band, q, dungeons, measured]);
+      && (dungeons || !z.dungeon) && (!measured || z.sessions > 0 || !!dz[z.id]));
+  }, [zones.data, band, q, dungeons, measured, dz]);
 
   const groups = useMemo(() => {
     const m = new Map<string, typeof list>();
@@ -75,6 +87,13 @@ export function Zones() {
         <Segmented label="Niveau" value={band} onChange={(v) => { setBand(v); localStorage.setItem('farm:band', v); }} options={BANDS.map((b) => ({ value: b.value, label: b.label }))} />
         <label className="flex items-center gap-1.5 text-sm text-muted"><input type="checkbox" checked={measured} onChange={(e) => setMeasured(e.target.checked)} />Mesurées seulement</label>
         <label className="flex items-center gap-1.5 text-sm text-muted"><input type="checkbox" checked={dungeons} onChange={(e) => setDungeons(e.target.checked)} />Donjons</label>
+        <span className="h-4 w-px bg-line" />
+        <label className="flex items-center gap-1.5 text-sm text-muted"><input type="checkbox" checked={showMine} onChange={(e) => setShowMine(e.target.checked)} />Mes kamas / h</label>
+        <label className="flex items-center gap-1.5 text-sm text-muted" title={doob.data?.at ? `Relu le ${dateTimeFr(doob.data.at)}${doob.data.error ? ` · dernière erreur : ${doob.data.error}` : ''}` : doob.data?.error ?? undefined}>
+          <input type="checkbox" checked={showDoob} onChange={(e) => setShowDoob(e.target.checked)} />
+          Kamas / h de Doob{showDoob && doob.data && ` (${Object.keys(doob.data.zones).length})`}
+        </label>
+        <label className="flex items-center gap-1.5 text-sm text-muted"><input type="checkbox" checked={showMobs} onChange={(e) => setShowMobs(e.target.checked)} />Monstres</label>
         <span className="label ml-auto">{list.length} zones</span>
       </div>
 
@@ -90,12 +109,17 @@ export function Zones() {
                     <span className="num w-9 shrink-0 rounded border border-line bg-panel-2 py-0.5 text-center text-[11px] text-muted">{z.level}</span>
                     <span className="min-w-0 flex-1 truncate">{z.name}</span>
                     {z.dungeon && <span className="chip border-warn/40 text-warn">donjon</span>}
-                    <span className="flex items-center gap-1 text-[11px] text-faint" title="Monstres"><Swords size={12} />{z.monsterCount}</span>
-                    {z.sessions > 0 && (
-                      <span className={cx('chip border-good/40 text-good')} title={`${z.sessions} session(s)`}>
-                        <CheckCircle2 size={11} />{kph.has(z.id) ? `${kamas(kph.get(z.id))}/h` : z.sessions}
+                    {showMine && z.sessions > 0 && (
+                      <span className={cx('chip border-good/40 text-good')} title={`Ma mesure : ${z.sessions} session(s)`}>
+                        <CheckCircle2 size={11} />{kph.has(z.id) ? kamas(kph.get(z.id)).replace(' ', '') : z.sessions}
                       </span>
                     )}
+                    {dz[z.id] && (
+                      <span className="chip border-gold/50 text-gold" title={`Mesure de Doob (${dz[z.id]!.name}) : ${fmt(dz[z.id]!.kph)} kamas/h en B8, ${fmt(dz[z.id]!.kpi)} par combat${dz[z.id]!.date ? `, prix HDV au ${dz[z.id]!.date}` : ''}`}>
+                        Doob {kamas(dz[z.id]!.kph).replace(' ', '')}
+                      </span>
+                    )}
+                    {showMobs && <span className="flex w-8 shrink-0 items-center justify-end gap-1 text-[11px] text-faint" title="Types de monstres de la zone"><Swords size={12} />{z.monsterCount}</span>}
                   </Link>
                 </li>
               ))}

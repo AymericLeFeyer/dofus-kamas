@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { route, parse, bad, notFound } from './http.ts';
 import { all, get, run, tx, getSetting, setSetting, getSettings } from './db.ts';
 import { syncZones, syncState, loadZone, loadItems, searchItems } from './dofusdb.ts';
+import { doobData, refreshDoob } from './doob.ts';
 import type { DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, ZoneDetail, ZoneSummary } from '../shared/types.ts';
 import { zoneRates } from '../shared/farm.ts';
 import { dropsForZone, eklameFor } from '../shared/drops.ts';
@@ -90,6 +91,10 @@ route('GET', '/api/meta', (): Meta => {
 route('POST', '/api/sync', async () => { await syncZones(); return { ok: true }; });
 
 route('GET', '/api/zones', () => all(`${ZONE_SQL} ORDER BY s.level, a.name, s.name`).map(toZone));
+
+/** Kamas/h de Doob par zone (relus au plus une fois par jour, en arrière-plan). */
+route('GET', '/api/doob', () => { refreshDoob().catch(() => {}); return doobData(); });
+route('POST', '/api/doob/refresh', async () => { await refreshDoob(true); return doobData(); });
 
 const id = (v: unknown) => parse(z.coerce.number().int().positive(), v, 'id');
 

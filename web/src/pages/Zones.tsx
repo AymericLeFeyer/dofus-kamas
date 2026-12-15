@@ -115,9 +115,11 @@ export function Zones() {
                       </span>
                     )}
                     {dz[z.id] && (
-                      <span className="chip border-gold/50 text-gold" title={`Mesure de Doob (${dz[z.id]!.name}) : ${fmt(dz[z.id]!.kph)} kamas/h en B8, ${fmt(dz[z.id]!.kpi)} par combat${dz[z.id]!.date ? `, prix HDV au ${dz[z.id]!.date}` : ''}`}>
+                      <button type="button" className="chip border-gold/50 text-gold transition hover:bg-gold/10"
+                        title={`Mesure de Doob (${dz[z.id]!.name}) : ${fmt(dz[z.id]!.kph)} kamas/h en B8, ${fmt(dz[z.id]!.kpi)} par combat${dz[z.id]!.date ? `, prix HDV au ${dz[z.id]!.date}` : ''} · clic : son rapport`}
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); window.open(dz[z.id]!.url, '_blank', 'noopener'); }}>
                         Doob {kamas(dz[z.id]!.kph).replace(' ', '')}
-                      </span>
+                      </button>
                     )}
                     {showMobs && <span className="flex w-8 shrink-0 items-center justify-end gap-1 text-[11px] text-faint" title="Types de monstres de la zone"><Swords size={12} />{z.monsterCount}</span>}
                   </Link>

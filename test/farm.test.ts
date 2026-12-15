@@ -82,3 +82,13 @@ test('plusieurs sessions : totaux additionnés ; prix manquant compté', () => {
 test('taux de zone regroupés par objet', () => {
   assert.deepEqual(zoneRates([{ drops: [{ itemId: 1, rate: 5 }] }, { drops: [{ itemId: 1, rate: 7 }, { itemId: 2, rate: 1 }] }]), { 1: [5, 7], 2: [1] });
 });
+
+test('prospection totale : répartition gardée, total exact', async () => {
+  const { withTotal, withSize, teamTotal } = await import('../shared/farm.ts');
+  assert.deepEqual(withTotal([100, 300], 800), [200, 600]);
+  assert.equal(teamTotal(withTotal([100, 100, 100], 1000)), 1000);
+  assert.deepEqual(withTotal([0, 0], 300), [150, 150]);
+  assert.deepEqual(withSize([100, 300], 3), [100, 300, 200]);
+  assert.deepEqual(withSize([100, 300, 200], 2), [100, 300]);
+  assert.equal(withSize([100], 12).length, 8);
+});

@@ -13,6 +13,8 @@ export interface Settings {
   /** Part des ventes quotidiennes (ventes 30 j ÷ 30) que tu peux écouler chaque jour, de 0 à 1. */
   marketShare: number;
   server: string;
+  /** Ressources masquées dans les tableaux des zones (toutes zones). */
+  hidden: number[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   formula: 'community',
   marketShare: 1,
   server: '',
+  hidden: [],
 };
 
 export interface ZoneSummary {

@@ -248,6 +248,7 @@ const SettingsInput = z.object({
   formula: z.enum(['community', 'linear']),
   marketShare: z.number().min(0.01).max(10),
   server: z.string().max(40),
+  hidden: z.array(z.number().int().positive()).max(5000),
 }).partial();
 
 route('PUT', '/api/settings', ({ body }): Settings => {

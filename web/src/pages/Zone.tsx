@@ -1,20 +1,23 @@
 // Une zone : ses monstres, ses sessions de farm, et le tableau des ressources (taux, PP pour 100 %, drops, prix, ventes).
 import { useMemo, useState, useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, Play, Plus, RefreshCw, Trash2, Search, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Play, Plus, RefreshCw, Trash2, Search, AlertTriangle, Eye, EyeOff, Pickaxe, Globe, Zap, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader, Panel, Stat, Empty, Notice, cx, fmt } from 'vibe-design';
-import { useAction, useMeta, useRefresh, useZone } from '@/lib/queries';
+import { useAction, useMeta, useRefresh, useSaveSettings, useZone } from '@/lib/queries';
 import { api } from '@/lib/api';
-import { evaluate, ppFor100, teamRate, zoneRates } from '@shared/farm.ts';
+import { evaluate, ppFor100, teamRate, teamTotal, withSize, withTotal, zoneRates } from '@shared/farm.ts';
 import type { DropKind, Item, Session } from '@shared/types.ts';
 import { NumInput, ItemIcon, Th, Td, Dual } from '@/components/ui';
-import { basePct, dateFr, dateTimeFr, daysSince, kamas, rate } from '@/lib/format';
+import { SessionHistory } from '@/components/History';
+import { basePct, dateTimeFr, daysSince, kamas, rate } from '@/lib/format';
 
 type Sel = 'all' | number;
 
 const KIND_ORDER: Record<DropKind, number> = { base: 0, job: 1, global: 2, anomaly: 3 };
 const KIND_STYLE: Record<DropKind, string> = { base: '', job: 'border-gold/50 text-gold', global: 'border-hud/40 text-hud', anomaly: 'border-bad/40 text-bad' };
+/** Icône d'une ressource conditionnée (métier, globale, anomalie). */
+const KIND_ICON: Record<DropKind, LucideIcon | null> = { base: null, job: Pickaxe, global: Globe, anomaly: Zap };
 const KIND_TIP: Record<DropKind, string> = {
   base: '',
   job: 'Drop réservé aux personnages qui ont ce métier (ex. les viandes : Chasseur avec une arme de chasse)',
@@ -30,6 +33,8 @@ export function Zone() {
   const meta = useMeta();
   const [sel, setSel] = useState<Sel | null>(null);
   const [extra, setExtra] = useState<Item[]>([]);
+  const [showHidden, setShowHidden] = useState(false);
+  const saveSettings = useSaveSettings();
   const settings = meta.data?.settings;
   const d = zone.data;
 
@@ -51,6 +56,11 @@ export function Zone() {
     const rank = (id: number) => KIND_ORDER[d.info[id]?.kind ?? 'base'];
     return [...byId.values()].sort((a, b) => rank(a.id) - rank(b.id) || top(b.id) - top(a.id) || a.name.localeCompare(b.name, 'fr'));
   }, [d, extra, rates]);
+  const hidden = useMemo(() => new Set(settings?.hidden ?? []), [settings?.hidden]);
+  const hiddenCount = items.filter((i) => hidden.has(i.id)).length;
+  const shown = showHidden ? items : items.filter((i) => !hidden.has(i.id));
+  /** Masquer / réafficher une ressource, dans toutes les zones. */
+  const toggleHidden = (id: number) => saveSettings.mutate({ hidden: hidden.has(id) ? [...hidden].filter((x) => x !== id) : [...hidden, id] });
 
   const newSession = useAction(() => api<{ id: number }>('/api/sessions', 'POST', {
     subareaId: zid, startedAt: new Date().toISOString(), durationMin: 60, fights: 0,
@@ -97,15 +107,13 @@ export function Zone() {
         ))}
       </div>
 
-      {/* sessions */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="label mr-1">Sessions</span>
-        {d.sessions.length > 1 && <SessionChip on={selected === 'all'} onClick={() => setSel('all')}>Toutes ({d.sessions.length})</SessionChip>}
-        {d.sessions.map((s) => (
-          <SessionChip key={s.id} on={selected === s.id} onClick={() => setSel(s.id)}>{dateFr(s.startedAt)} · {s.fights} combats</SessionChip>
-        ))}
-        {!d.sessions.length && <span className="text-sm text-muted">Aucune session : démarre le chrono en jeu, ou saisis une session à la main.</span>}
-      </div>
+      {/* historique des sessions : cliquer une ligne l'ouvre ci-dessous */}
+      {d.sessions.length ? (
+        <Panel title={`Historique · ${d.sessions.length} session${d.sessions.length > 1 ? 's' : ''}`} className="!px-0 [&>header]:px-4">
+          <SessionHistory rows={d.sessions.map((session) => ({ session }))} rates={{ [zid]: rates }} prices={d.prices} settings={settings}
+            selected={selected} onSelect={setSel} total />
+        </Panel>
+      ) : <p className="text-sm text-muted">Aucune session : démarre le chrono en jeu, ou saisis une session à la main.</p>}
 
       {d.sessions.length > 0 && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -122,8 +130,15 @@ export function Zone() {
         await api(`/api/sessions/${session.id}`, 'DELETE'); setSel(null); refresh();
       }} />}
 
-      <Panel title="Ressources" right={session && <AddItem onAdd={(i) => setExtra((x) => (x.some((y) => y.id === i.id) ? x : [...x, i]))} />} className="!px-0 [&>header]:px-4">
-        {!items.length ? <Empty>Aucun drop connu pour cette zone.</Empty> : (
+      <Panel title="Ressources" right={<div className="flex items-center gap-3">
+        {hiddenCount > 0 && (
+          <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-muted">
+            <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />Afficher les masquées ({hiddenCount})
+          </label>
+        )}
+        {session && <AddItem onAdd={(i) => setExtra((x) => (x.some((y) => y.id === i.id) ? x : [...x, i]))} />}
+      </div>} className="!px-0 [&>header]:px-4">
+        {!shown.length ? <Empty>{items.length ? 'Toutes les ressources sont masquées.' : 'Aucun drop connu pour cette zone.'}</Empty> : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse">
               <thead className="border-b border-line">
@@ -142,7 +157,7 @@ export function Zone() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-soft">
-                {items.map((it) => {
+                {shown.map((it) => {
                   const r = rates[it.id] ?? [];
                   const base = r.length ? r.reduce((a, b) => a + b, 0) / r.length : null;
                   const e = ev.items.find((x) => x.itemId === it.id);
@@ -152,14 +167,20 @@ export function Zone() {
                   const qty = session ? session.drops[it.id] ?? null : e?.qty ?? 0;
                   const stale = p && daysSince(p.at) > 14;
                   const info = d.info[it.id];
+                  const KindIcon = info ? KIND_ICON[info.kind] : null;
+                  const isHidden = hidden.has(it.id);
                   return (
-                    <tr key={it.id} className="hover:bg-hud/[0.03]">
+                    <tr key={it.id} className={cx('group hover:bg-hud/[0.03]', isHidden && 'opacity-45')}>
                       <Td className="pl-4">
                         <span className="flex items-center gap-2 font-sans">
                           <ItemIcon src={it.img} />
                           <span className="min-w-0">
                             <span className="flex items-center gap-1.5"><span className="max-w-56 truncate text-text">{it.name}</span>
-                              {info && <span className={cx('chip !py-0 !text-[10px]', KIND_STYLE[info.kind])} title={KIND_TIP[info.kind]}>{info.label}</span>}
+                              {info && <span className={cx('chip !py-0 !text-[10px]', KIND_STYLE[info.kind])} title={KIND_TIP[info.kind]}>{KindIcon && <KindIcon size={10} />}{info.label}</span>}
+                              <button type="button" onClick={() => toggleHidden(it.id)} title={isHidden ? 'Réafficher cette ressource' : 'Masquer cette ressource (dans toutes les zones)'}
+                                className={cx('ml-0.5 text-faint transition hover:text-hud', !isHidden && 'opacity-0 group-hover:opacity-100 focus:opacity-100')}>
+                                {isHidden ? <Eye size={13} /> : <EyeOff size={13} />}
+                              </button>
                             </span>
                             <span className="block text-[11px] text-faint">{it.typeName} · niv. {it.level}</span>
                           </span>
@@ -200,9 +221,6 @@ export function Zone() {
   );
 }
 
-function SessionChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" onClick={onClick} className={cx('chip !px-2.5 !py-1 transition', on ? 'border-hud/60 bg-hud/10 text-hud' : 'border-line text-muted hover:text-text')}>{children}</button>;
-}
 
 const toLocalInput = (iso: string) => { const t = new Date(iso); t.setMinutes(t.getMinutes() - t.getTimezoneOffset()); return t.toISOString().slice(0, 16); };
 
@@ -220,13 +238,10 @@ function SessionForm({ session, onSave, onDelete }: { session: Session; onSave: 
         <Field label="Kamas de combat"><NumInput value={session.kamas} onCommit={(v) => onSave({ kamas: Math.round(v ?? 0) })} /></Field>
         <Field label="Note"><input value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== session.note && onSave({ note })} placeholder="Challenges, étoiles, conditions…" className="!py-1 text-[13px]" /></Field>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <span className="label mr-1">Prospection de la team ({session.team.length})</span>
-        {session.team.map((pp, i) => (
-          <NumInput key={i} value={pp} className="!w-14" title={`Personnage ${i + 1}`} onCommit={(v) => onSave({ team: session.team.map((x, j) => (j === i ? v ?? 0 : x)) })} />
-        ))}
-        {session.team.length < 8 && <button type="button" className="btn !px-1.5 !py-0.5" title="Ajouter un personnage" onClick={() => onSave({ team: [...session.team, session.team.at(-1) ?? 100] })}><Plus size={12} /></button>}
-        {session.team.length > 1 && <button type="button" className="btn !px-1.5 !py-0.5 text-[11px]" title="Retirer le dernier personnage" onClick={() => onSave({ team: session.team.slice(0, -1) })}>−</button>}
+      <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-[8rem_10rem_1fr]">
+        <Field label="Personnages"><NumInput value={session.team.length} min={1} onCommit={(v) => v && onSave({ team: withSize(session.team, v) })} /></Field>
+        <Field label="Prospection totale"><NumInput value={teamTotal(session.team)} onCommit={(v) => v != null && onSave({ team: withTotal(session.team, v) })} /></Field>
+        <p className="self-end pb-1.5 text-[12px] text-muted">soit {fmt(teamTotal(session.team) / session.team.length)} PP par perso en moyenne · prérempli avec la team des Réglages</p>
       </div>
     </Panel>
   );

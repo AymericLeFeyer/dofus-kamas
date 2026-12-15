@@ -6,6 +6,7 @@ import { Ranking } from './pages/Ranking';
 import { Prices } from './pages/Prices';
 import { Live } from './pages/Live';
 import { SettingsPage } from './pages/SettingsPage';
+import { HistoryPage } from './pages/HistoryPage';
 
 export function App() {
   return (
@@ -15,6 +16,7 @@ export function App() {
         <Route path="/zones/:id" element={<Zone />} />
         <Route path="/classement" element={<Ranking />} />
         <Route path="/prix" element={<Prices />} />
+        <Route path="/historique" element={<HistoryPage />} />
         <Route path="/session" element={<Live />} />
         <Route path="/reglages" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

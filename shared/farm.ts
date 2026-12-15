@@ -159,3 +159,26 @@ export function zoneRates(monsters: { drops: { itemId: number; rate: number }[] 
   for (const m of monsters) for (const d of m.drops) (out[d.itemId] ??= []).push(d.rate);
   return out;
 }
+
+/** Prospection totale d'une team. */
+export const teamTotal = (team: number[]) => team.reduce((s, pp) => s + pp, 0);
+
+/**
+ * Nouvelle prospection totale : la répartition entre les persos est gardée (proportionnelle),
+ * ou partagée à parts égales si elle était nulle. Les calculs restent faits perso par perso.
+ */
+export function withTotal(team: number[], total: number): number[] {
+  const n = Math.max(1, team.length);
+  const old = teamTotal(team);
+  if (old <= 0) return Array(n).fill(Math.round(total / n));
+  const scaled = team.map((pp) => Math.round((pp * total) / old));
+  scaled[0]! += Math.round(total) - teamTotal(scaled); // l'arrondi ne doit pas changer le total
+  return scaled;
+}
+
+/** Nouveau nombre de persos : chaque perso ajouté a la prospection moyenne de la team. */
+export function withSize(team: number[], n: number): number[] {
+  const size = Math.min(8, Math.max(1, Math.round(n)));
+  const avg = team.length ? Math.round(teamTotal(team) / team.length) : 100;
+  return Array.from({ length: size }, (_, i) => team[i] ?? avg);
+}

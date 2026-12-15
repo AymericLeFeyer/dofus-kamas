@@ -1,0 +1,15 @@
+@import 'tailwindcss';
+@import 'vibe-design/theme.css';
+
+/* une famille = une couleur : mesuré (cyan du thème) et simulé (ambre) */
+:root { --sim: #f5b84b; --gold: #e9c46a; }
+:root[data-theme='light'] { --sim: #b26a00; --gold: #9a6b00; }
+@theme inline { --color-sim: var(--sim); --color-gold: var(--gold); }
+
+@layer base {
+  a { color: inherit; }
+  input[type='number']::-webkit-inner-spin-button { opacity: 0.4; }
+  input.cell { @apply w-full min-w-0 !rounded !px-2 !py-1 text-right text-[13px]; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+}
+
+.pixel { image-rendering: auto; }

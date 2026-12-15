@@ -1,0 +1,67 @@
+// Base SQLite : schéma, petites aides de requête, réglages.
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import path from 'node:path';
+import { DATA_DIR } from './config.ts';
+import { DEFAULT_SETTINGS, type Settings } from '../shared/types.ts';
+
+export const db = new DatabaseSync(process.env.DB_FILE || path.join(DATA_DIR, 'dofus-farm.db'));
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+
+const MIGRATIONS = [
+  `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+   CREATE TABLE areas (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+   CREATE TABLE subareas (
+     id INTEGER PRIMARY KEY, area_id INTEGER NOT NULL, name TEXT NOT NULL, level INTEGER NOT NULL,
+     monster_ids TEXT NOT NULL, dungeon INTEGER NOT NULL DEFAULT 0, detail_at TEXT
+   );
+   CREATE TABLE monsters (
+     id INTEGER PRIMARY KEY, name TEXT NOT NULL, img TEXT NOT NULL, level_min INTEGER NOT NULL, level_max INTEGER NOT NULL,
+     boss INTEGER NOT NULL DEFAULT 0, drops TEXT NOT NULL
+   );
+   CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL, img TEXT NOT NULL, level INTEGER NOT NULL, type_name TEXT NOT NULL);
+   CREATE TABLE prices (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, price REAL, sales30 INTEGER, at TEXT NOT NULL
+   );
+   CREATE INDEX prices_item ON prices(item_id, at);
+   CREATE TABLE sessions (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, subarea_id INTEGER NOT NULL, started_at TEXT NOT NULL,
+     duration_min REAL NOT NULL, fights INTEGER NOT NULL, team TEXT NOT NULL, kamas INTEGER NOT NULL DEFAULT 0,
+     note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+   );
+   CREATE TABLE session_drops (
+     session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, item_id INTEGER NOT NULL, qty INTEGER NOT NULL,
+     PRIMARY KEY (session_id, item_id)
+   );`,
+];
+
+const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+for (let v = version; v < MIGRATIONS.length; v++) {
+  db.exec('BEGIN');
+  try { db.exec(MIGRATIONS[v]!); db.exec(`PRAGMA user_version = ${v + 1}`); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+export type Param = SQLInputValue | boolean | undefined;
+const clean = (v: Param): SQLInputValue => (v === undefined ? null : typeof v === 'boolean' ? +v : v);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Row = Record<string, any>;
+
+export const all = <T = Row>(sql: string, ...p: Param[]): T[] => db.prepare(sql).all(...p.map(clean)) as T[];
+export const get = <T = Row>(sql: string, ...p: Param[]): T | undefined => db.prepare(sql).get(...p.map(clean)) as T | undefined;
+export const run = (sql: string, ...p: Param[]) => db.prepare(sql).run(...p.map(clean));
+
+export function tx<T>(fn: () => T): T {
+  db.exec('BEGIN');
+  try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+export function getSetting<T>(key: string, def: T): T {
+  const r = get<{ value: string }>('SELECT value FROM settings WHERE key=?', key);
+  if (!r) return def;
+  try { return JSON.parse(r.value) as T; } catch { return def; }
+}
+export function setSetting(key: string, value: unknown): void {
+  if (value === null) { run('DELETE FROM settings WHERE key=?', key); return; }
+  run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, JSON.stringify(value));
+}
+
+export const getSettings = (): Settings => ({ ...DEFAULT_SETTINGS, ...getSetting<Partial<Settings>>('settings', {}) });

@@ -1,0 +1,15 @@
+services:
+  dofus-farm:
+    image: ghcr.io/aymericlefeyer/dofus-farm:${TAG:-latest}
+    container_name: dofus-farm
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      - dofus-farm-data:/app/data
+    ports:
+      - '${WEB_PORT:-3270}:3000'
+
+volumes:
+  dofus-farm-data:
+    name: dofus-farm-data

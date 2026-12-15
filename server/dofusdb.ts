@@ -1,0 +1,132 @@
+// Données du jeu depuis DofusDB : liste des zones (synchro complète), monstres et objets d'une zone (à la demande, mis en cache).
+import { all, get, run, tx, getSetting, setSetting } from './db.ts';
+import { DOFUSDB_URL } from './config.ts';
+
+const PAGE = 50; // limite imposée par DofusDB
+const HEADERS = { 'user-agent': 'dofus-farm (suivi de farm perso)', accept: 'application/json' };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Doc = Record<string, any>;
+interface Page { total: number; data: Doc[] }
+
+async function call(path: string, params: [string, string | number][] = []): Promise<Page> {
+  const url = new URL(DOFUSDB_URL + path);
+  for (const [k, v] of params) url.searchParams.append(k, String(v));
+  const r = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(30_000) });
+  if (!r.ok) throw new Error(`DofusDB ${path} : HTTP ${r.status}`);
+  return (await r.json()) as Page;
+}
+
+async function every(path: string, params: [string, string | number][] = []): Promise<Doc[]> {
+  const out: Doc[] = [];
+  for (let skip = 0; ; skip += PAGE) {
+    const page = await call(path, [...params, ['$limit', PAGE], ['$skip', skip]]);
+    out.push(...page.data);
+    if (!page.data.length || out.length >= page.total) return out;
+  }
+}
+
+async function byIds(path: string, ids: number[]): Promise<Doc[]> {
+  const out: Doc[] = [];
+  for (let i = 0; i < ids.length; i += PAGE) {
+    const chunk = ids.slice(i, i + PAGE);
+    const page = await call(path, [...chunk.map((id) => ['id[$in][]', id] as [string, number]), ['$limit', PAGE]]);
+    out.push(...page.data);
+  }
+  return out;
+}
+
+const fr = (n: Doc | undefined) => String(n?.fr ?? n?.en ?? '');
+
+// --- synchro de la liste des zones ---
+
+export interface SyncState { running: boolean; at: string | null; error: string | null }
+let running: Promise<void> | null = null;
+
+export const syncState = (): SyncState => ({ running: !!running, ...getSetting('sync', { at: null, error: null }) });
+
+export function syncZones(): Promise<void> {
+  running ??= (async () => {
+    try {
+      const areas = await every('/areas', [['$select[]', 'id'], ['$select[]', 'name']]);
+      const subs = await every('/subareas', ['id', 'name', 'level', 'areaId', 'monsters', 'dungeonId'].map((f) => ['$select[]', f] as [string, string]));
+      tx(() => {
+        for (const a of areas) run('INSERT INTO areas(id,name) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name', a.id, fr(a.name));
+        for (const s of subs) {
+          const monsters: number[] = Array.isArray(s.monsters) ? s.monsters : [];
+          if (!monsters.length) continue;
+          run(`INSERT INTO subareas(id,area_id,name,level,monster_ids,dungeon) VALUES(?,?,?,?,?,?)
+               ON CONFLICT(id) DO UPDATE SET area_id=excluded.area_id, name=excluded.name, level=excluded.level,
+               monster_ids=excluded.monster_ids, dungeon=excluded.dungeon, detail_at=NULL`,
+            s.id, s.areaId ?? -1, fr(s.name), s.level ?? 0, JSON.stringify(monsters), (s.dungeonId ?? -1) !== -1);
+        }
+      });
+      setSetting('sync', { at: new Date().toISOString(), error: null });
+    } catch (e) {
+      setSetting('sync', { at: getSetting<{ at: string | null }>('sync', { at: null }).at, error: (e as Error).message });
+      throw e;
+    } finally {
+      running = null;
+    }
+  })();
+  return running;
+}
+
+// --- monstres et objets d'une zone ---
+
+/** Charge les monstres d'une zone et les objets qu'ils lâchent (depuis le cache, ou DofusDB si absent ou `refresh`). */
+export async function loadZone(subareaId: number, refresh = false): Promise<void> {
+  const sub = get<{ monster_ids: string; detail_at: string | null }>('SELECT monster_ids, detail_at FROM subareas WHERE id=?', subareaId);
+  if (!sub) throw new Error('Zone inconnue');
+  if (sub.detail_at && !refresh) return;
+  const ids: number[] = JSON.parse(sub.monster_ids);
+  const known = new Set(all<{ id: number }>(`SELECT id FROM monsters WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids).map((r) => r.id));
+  const want = refresh ? ids : ids.filter((id) => !known.has(id));
+  const monsters = want.length ? await byIds('/monsters', want) : [];
+  const itemIds = new Set<number>();
+  tx(() => {
+    for (const m of monsters) {
+      // archimonstres, monstres de quête et cachés : ils faussent le taux moyen d'une zone
+      const skip = m.isQuestMonster || m.isMiniBoss || m.hideInBestiary;
+      const drops = skip ? [] : (m.drops as Doc[] ?? [])
+        .filter((d) => !d.hasCriterions && Array.isArray(d.percentDropsForGrades) && d.percentDropsForGrades.length)
+        .map((d) => ({ itemId: d.objectId as number, rate: Math.round((d.percentDropsForGrades as number[]).reduce((a, b) => a + b, 0) / d.percentDropsForGrades.length * 1000) / 1000 }));
+      const levels = (m.grades as Doc[] ?? []).map((g) => g.level as number);
+      run(`INSERT INTO monsters(id,name,img,level_min,level_max,boss,drops) VALUES(?,?,?,?,?,?,?)
+           ON CONFLICT(id) DO UPDATE SET name=excluded.name, img=excluded.img, level_min=excluded.level_min,
+           level_max=excluded.level_max, boss=excluded.boss, drops=excluded.drops`,
+        m.id, fr(m.name), m.img ?? '', Math.min(...levels, 999), Math.max(...levels, 0), !!m.isBoss || skip, JSON.stringify(drops));
+    }
+  });
+  for (const r of all<{ drops: string }>(`SELECT drops FROM monsters WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids)) {
+    for (const d of JSON.parse(r.drops) as { itemId: number }[]) itemIds.add(d.itemId);
+  }
+  await loadItems([...itemIds], refresh);
+  run('UPDATE subareas SET detail_at=? WHERE id=?', new Date().toISOString(), subareaId);
+}
+
+export async function loadItems(ids: number[], refresh = false): Promise<void> {
+  if (!ids.length) return;
+  const known = new Set(all<{ id: number }>(`SELECT id FROM items WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids).map((r) => r.id));
+  const want = refresh ? ids : ids.filter((id) => !known.has(id));
+  if (!want.length) return;
+  saveItems(await byIds('/items', want));
+}
+
+function saveItems(items: Doc[]) {
+  tx(() => {
+    for (const i of items) {
+      run(`INSERT INTO items(id,name,img,level,type_name) VALUES(?,?,?,?,?)
+           ON CONFLICT(id) DO UPDATE SET name=excluded.name, img=excluded.img, level=excluded.level, type_name=excluded.type_name`,
+        i.id, fr(i.name), i.img ?? '', i.level ?? 0, fr(i.type?.name));
+    }
+  });
+}
+
+/** Recherche d'un objet par nom (pour ajouter un drop absent de la liste, comme une Éklâme). */
+export async function searchItems(q: string): Promise<number[]> {
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const page = await call('/items', [['name.fr[$regex]', escaped], ['name.fr[$options]', 'i'], ['$limit', 15]]);
+  saveItems(page.data);
+  return page.data.map((d) => d.id as number);
+}

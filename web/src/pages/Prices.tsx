@@ -1,0 +1,81 @@
+// Prix HDV : mettre à jour prix et ventes 30 j de toutes les ressources déjà droppées, sans refaire de session.
+import { useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { Search } from 'lucide-react';
+import { PageHeader, Panel, Segmented, Empty, cx, fmt } from 'vibe-design';
+import { usePrices, useRefresh, useMeta } from '@/lib/queries';
+import { api } from '@/lib/api';
+import { NumInput, ItemIcon, Th, Td } from '@/components/ui';
+import { dateFr, daysSince, kamas } from '@/lib/format';
+
+type Filter = 'all' | 'stale' | 'missing';
+
+export function Prices() {
+  const prices = usePrices();
+  const meta = useMeta();
+  const refresh = useRefresh();
+  const [filter, setFilter] = useState<Filter>('all');
+  const [q, setQ] = useState('');
+
+  const save = async (id: number, patch: { price?: number | null; sales30?: number | null }) => {
+    try { await api(`/api/prices/${id}`, 'PUT', patch); refresh(); } catch (e) { toast.error((e as Error).message); }
+  };
+
+  const list = useMemo(() => (prices.data ?? []).filter((p) =>
+    (filter === 'all' || (filter === 'missing' ? p.price == null || p.sales30 == null : daysSince(p.at) > 7))
+    && (!q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()))), [prices.data, filter, q]);
+  const stale = (prices.data ?? []).filter((p) => daysSince(p.at) > 7).length;
+
+  return (
+    <div className="space-y-4">
+      <PageHeader kicker={meta.data?.settings.server ? `Serveur ${meta.data.settings.server}` : 'Hôtel des ventes'} title="Prix HDV" right={<>
+        <label className="relative">
+          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher…" className="!py-1.5 !pl-8 text-sm" />
+        </label>
+        <Segmented label="Filtre" value={filter} onChange={setFilter} size="md"
+          options={[{ value: 'all', label: 'Toutes' }, { value: 'stale', label: `Plus de 7 j (${stale})` }, { value: 'missing', label: 'Incomplètes' }]} />
+      </>} />
+      <p className="text-sm text-muted">Chaque relevé est daté et gardé : un nouveau prix ne remplace que celui du jour. Le classement se recalcule aussitôt. Tab passe au champ suivant.</p>
+      {prices.isSuccess && !list.length && <Empty>{prices.data.length ? 'Rien à mettre à jour avec ce filtre.' : 'Les ressources apparaissent ici dès qu’elles ont un drop ou un prix.'}</Empty>}
+      {list.length > 0 && (
+        <Panel className="!px-0">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead className="border-b border-line">
+                <tr>
+                  <Th className="pl-4">Ressource</Th>
+                  <Th className="!text-left">Zones</Th>
+                  <Th>Prix unitaire</Th>
+                  <Th>Ventes 30 j</Th>
+                  <Th title="Volume en kamas échangé par jour">Marché / jour</Th>
+                  <Th>Relevé</Th>
+                  <Th className="pr-4">Précédent</Th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line-soft">
+                {list.map((p) => {
+                  const prev = p.history[1];
+                  const delta = prev?.price && p.price ? (p.price - prev.price) / prev.price : null;
+                  return (
+                    <tr key={p.id} className="hover:bg-hud/[0.03]">
+                      <Td className="pl-4"><span className="flex items-center gap-2 font-sans"><ItemIcon src={p.img} /><span className="max-w-56 truncate text-text">{p.name}</span></span></Td>
+                      <Td className="max-w-64 truncate !text-left font-sans text-[12px] text-muted">{p.zones.join(', ') || '—'}</Td>
+                      <Td className="w-32"><NumInput value={p.price} placeholder="—" onCommit={(v) => save(p.id, { price: v })} /></Td>
+                      <Td className="w-28"><NumInput value={p.sales30} placeholder="—" onCommit={(v) => save(p.id, { sales30: v == null ? null : Math.round(v) })} /></Td>
+                      <Td className="text-muted">{p.price != null && p.sales30 != null ? kamas((p.price * p.sales30) / 30) : '—'}</Td>
+                      <Td className={cx(daysSince(p.at) > 7 && 'text-warn')}>{p.at ? dateFr(p.at) : '—'}</Td>
+                      <Td className="pr-4 text-muted">{prev
+                        ? <span title={`le ${dateFr(prev.at)} · ventes ${fmt(prev.sales30)}`}>{kamas(prev.price)}{delta != null && <span className={cx('ml-1.5 text-[11px]', delta >= 0 ? 'text-good' : 'text-bad')}>{delta >= 0 ? '+' : ''}{fmt(delta * 100)} %</span>}</span>
+                        : '—'}</Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+    </div>
+  );
+}

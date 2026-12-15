@@ -1,0 +1,79 @@
+// Routes de l'API appelées directement, sur une base temporaire (sans réseau : les objets sont déjà en base).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dofus-farm-'));
+process.env.DATA_DIR = dir;
+process.env.DB_FILE = path.join(dir, 'test.db');
+
+const { routes } = await import('../server/http.ts');
+await import('../server/routes.ts');
+const { run } = await import('../server/db.ts');
+
+run(`INSERT INTO subareas(id,area_id,name,level,monster_ids,dungeon,detail_at) VALUES(444,45,'Champs',5,'[]',0,'2026-01-01')`);
+for (const i of [519, 16512]) run(`INSERT INTO items(id,name,img,level,type_name) VALUES(?,?,'',1,'Plume')`, i, `Objet ${i}`);
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function call(method: string, url: string, body: Record<string, unknown> = {}): Promise<any> {
+  const u = new URL(url, 'http://x');
+  for (const r of routes) {
+    if (r.method !== method) continue;
+    const m = r.re.exec(u.pathname);
+    if (m) return r.handler({ params: { ...m.groups }, body, query: u.searchParams });
+  }
+  throw new Error(`route absente : ${method} ${url}`);
+}
+
+test('une modification partielle de session garde les autres champs et les drops', async () => {
+  const { id } = await call('POST', '/api/sessions', { subareaId: 444, startedAt: '2026-12-15T10:00:00Z', durationMin: 60, fights: 100, team: [100, 200], kamas: 5000, drops: { 519: 10 } });
+  await call('PUT', `/api/sessions/${id}`, { fights: 248 });
+  await call('PUT', `/api/sessions/${id}/drops/16512`, { qty: 7 });
+  const z = await call('GET', '/api/zones/444');
+  const s = z.sessions.find((x: { id: number }) => x.id === id);
+  assert.equal(s.fights, 248);
+  assert.equal(s.kamas, 5000);
+  assert.deepEqual(s.team, [100, 200]);
+  assert.deepEqual(s.drops, { 519: 10, 16512: 7 });
+  await call('PUT', `/api/sessions/${id}/drops/519`, { qty: 0 });
+  const z2 = await call('GET', '/api/zones/444');
+  assert.deepEqual(z2.sessions.find((x: { id: number }) => x.id === id).drops, { 16512: 7 });
+});
+
+test('prix : un relevé par jour, prix et ventes mis à jour séparément', async () => {
+  await call('PUT', '/api/prices/519', { price: 120 });
+  await call('PUT', '/api/prices/519', { sales30: 3000 });
+  const rows = await call('GET', '/api/prices');
+  const p = rows.find((r: { id: number }) => r.id === 519);
+  assert.equal(p.price, 120);
+  assert.equal(p.sales30, 3000);
+  assert.equal(p.history.length, 1);
+});
+
+test('session en direct : compter, corriger, terminer', async () => {
+  await call('POST', '/api/live/start', { subareaId: 444 });
+  await assert.rejects(call('POST', '/api/live/start', { subareaId: 444 }), /déjà en cours/);
+  await call('POST', '/api/live/fight');
+  await call('POST', '/api/live/fight');
+  await call('POST', '/api/live/fight', { delta: -1 });
+  await call('POST', '/api/live/pause');
+  const l = await call('GET', '/api/live');
+  assert.equal(l.fights, 1);
+  assert.equal(l.runningSince, null);
+  await call('POST', '/api/live/fight'); // compter relance le chrono
+  assert.ok((await call('GET', '/api/live')).runningSince);
+  const r = await call('POST', '/api/live/stop');
+  assert.equal(r.subareaId, 444);
+  assert.equal(await call('GET', '/api/live'), null);
+  const z = await call('GET', '/api/zones/444');
+  assert.equal(z.sessions.find((x: { id: number }) => x.id === r.id).fights, 2);
+});
+
+test('réglages : validation et fusion', async () => {
+  const s = await call('PUT', '/api/settings', { sim: { enabled: true, pps: [300, 300] } });
+  assert.equal(s.sim.pps.length, 2);
+  assert.equal(s.team.length, 8);
+  await assert.rejects(call('PUT', '/api/settings', { formula: 'magie' }));
+});

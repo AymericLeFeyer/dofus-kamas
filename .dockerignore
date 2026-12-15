@@ -1,0 +1,10 @@
+node_modules
+data
+.git
+.github
+.DS_Store
+*.md
+test
+docker-compose*.yml
+Dockerfile
+dist

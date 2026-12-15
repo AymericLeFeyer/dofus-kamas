@@ -1,0 +1,282 @@
+// Routes de l'API : zones, sessions, prix HDV, réglages, session en direct (compteur de combats).
+import { z } from 'zod';
+import { route, parse, bad, notFound } from './http.ts';
+import { all, get, run, tx, getSetting, setSetting, getSettings } from './db.ts';
+import { syncZones, syncState, loadZone, loadItems, searchItems } from './dofusdb.ts';
+import type { Item, Live, Meta, Monster, Overview, Price, PriceRow, Session, Settings, ZoneDetail, ZoneSummary } from '../shared/types.ts';
+import { zoneRates } from '../shared/farm.ts';
+
+// --- lecture ---
+
+const ZONE_SQL = `SELECT s.id, s.name, s.area_id AS areaId, COALESCE(a.name,'') AS areaName, s.level, s.monster_ids, s.dungeon,
+  (SELECT COUNT(*) FROM sessions x WHERE x.subarea_id=s.id) AS sessions,
+  (SELECT MAX(started_at) FROM sessions x WHERE x.subarea_id=s.id) AS lastSession
+  FROM subareas s LEFT JOIN areas a ON a.id=s.area_id`;
+
+const toZone = (r: Record<string, unknown>): ZoneSummary => ({
+  id: r.id as number, name: r.name as string, areaId: r.areaId as number, areaName: r.areaName as string, level: r.level as number,
+  monsterCount: (JSON.parse(r.monster_ids as string) as number[]).length, dungeon: !!r.dungeon,
+  sessions: r.sessions as number, lastSession: (r.lastSession as string | null) ?? null,
+});
+
+const toItem = (r: Record<string, unknown>): Item => ({ id: r.id as number, name: r.name as string, img: r.img as string, level: r.level as number, typeName: r.type_name as string });
+
+function monstersOf(ids: number[]): Monster[] {
+  if (!ids.length) return [];
+  return all(`SELECT * FROM monsters WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids).map((m) => ({
+    id: m.id, name: m.name, img: m.img, levelMin: m.level_min, levelMax: m.level_max, boss: !!m.boss, drops: JSON.parse(m.drops),
+  }));
+}
+
+function itemsOf(ids: number[]): Item[] {
+  if (!ids.length) return [];
+  return all(`SELECT * FROM items WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids).map(toItem);
+}
+
+/** Dernier prix connu de chaque objet. */
+function latestPrices(): Record<number, Price> {
+  const out: Record<number, Price> = {};
+  for (const p of all(`SELECT p.item_id, p.price, p.sales30, p.at FROM prices p
+      JOIN (SELECT item_id, MAX(id) AS id FROM prices GROUP BY item_id) l ON l.id=p.id`)) {
+    out[p.item_id] = { itemId: p.item_id, price: p.price, sales30: p.sales30, at: p.at };
+  }
+  return out;
+}
+
+function sessions(where = '', ...p: (number | string)[]): Session[] {
+  const rows = all(`SELECT * FROM sessions ${where} ORDER BY started_at DESC, id DESC`, ...p);
+  const drops = new Map<number, Record<number, number>>();
+  if (rows.length) {
+    for (const d of all(`SELECT * FROM session_drops WHERE session_id IN (${rows.map(() => '?').join(',')})`, ...rows.map((r) => r.id))) {
+      const m = drops.get(d.session_id) ?? {};
+      m[d.item_id] = d.qty;
+      drops.set(d.session_id, m);
+    }
+  }
+  return rows.map((r) => ({
+    id: r.id, subareaId: r.subarea_id, startedAt: r.started_at, durationMin: r.duration_min, fights: r.fights,
+    team: JSON.parse(r.team), kamas: r.kamas, note: r.note, drops: drops.get(r.id) ?? {},
+  }));
+}
+
+const live = (): Live | null => getSetting<Live | null>('live', null);
+
+route('GET', '/api/meta', (): Meta => {
+  const zones = get<{ n: number }>('SELECT COUNT(*) AS n FROM subareas')!.n;
+  if (!zones && !syncState().running && !syncState().error) syncZones().catch(() => {});
+  return { settings: getSettings(), sync: { ...syncState(), zones }, live: live() };
+});
+
+route('POST', '/api/sync', async () => { await syncZones(); return { ok: true }; });
+
+route('GET', '/api/zones', () => all(`${ZONE_SQL} ORDER BY s.level, a.name, s.name`).map(toZone));
+
+const id = (v: unknown) => parse(z.coerce.number().int().positive(), v, 'id');
+
+route('GET', '/api/zones/:id', async ({ params, query }): Promise<ZoneDetail> => {
+  const zid = id(params.id);
+  await loadZone(zid, query.get('refresh') === '1');
+  const row = get(`${ZONE_SQL} WHERE s.id=?`, zid);
+  if (!row) throw notFound();
+  const monsters = monstersOf(JSON.parse(row.monster_ids));
+  const list = sessions('WHERE subarea_id=?', zid);
+  const itemIds = new Set<number>(monsters.flatMap((m) => m.drops.map((d) => d.itemId)));
+  for (const s of list) for (const k of Object.keys(s.drops)) itemIds.add(Number(k));
+  return { zone: toZone(row), monsters, items: itemsOf([...itemIds]), prices: latestPrices(), sessions: list };
+});
+
+route('GET', '/api/overview', (): Overview => {
+  const list = sessions();
+  const zoneIds = [...new Set(list.map((s) => s.subareaId))];
+  const zones = zoneIds.length ? all(`${ZONE_SQL} WHERE s.id IN (${zoneIds.map(() => '?').join(',')})`, ...zoneIds) : [];
+  const rates: Overview['rates'] = {};
+  const itemIds = new Set<number>();
+  for (const z of zones) {
+    rates[z.id] = zoneRates(monstersOf(JSON.parse(z.monster_ids)));
+    for (const k of Object.keys(rates[z.id]!)) itemIds.add(Number(k));
+  }
+  for (const s of list) for (const k of Object.keys(s.drops)) itemIds.add(Number(k));
+  return { zones: zones.map(toZone), rates, items: itemsOf([...itemIds]), prices: latestPrices(), sessions: list };
+});
+
+route('GET', '/api/items/search', async ({ query }) => {
+  const q = (query.get('q') ?? '').trim();
+  if (q.length < 2) return [];
+  return itemsOf(await searchItems(q));
+});
+
+// --- sessions ---
+
+const SessionShape = {
+  subareaId: z.number().int().positive(),
+  startedAt: z.string().min(10),
+  durationMin: z.number().positive('La durée doit être positive').max(24 * 60),
+  fights: z.number().int().min(0),
+  team: z.array(z.number().min(0).max(1000)).min(1, 'Au moins un personnage').max(8),
+  kamas: z.number().int().min(0),
+  note: z.string().max(2000),
+  drops: z.record(z.string(), z.number().int().min(0)),
+};
+const SessionInput = z.object({
+  ...SessionShape,
+  kamas: SessionShape.kamas.default(0),
+  note: SessionShape.note.default(''),
+  drops: SessionShape.drops.default({}),
+});
+// en modification, un champ absent reste tel quel (aucune valeur par défaut)
+const SessionPatch = z.object(SessionShape).omit({ subareaId: true }).partial();
+
+function saveDrops(sessionId: number, drops: Record<string, number>) {
+  run('DELETE FROM session_drops WHERE session_id=?', sessionId);
+  for (const [k, qty] of Object.entries(drops)) if (qty > 0) run('INSERT INTO session_drops(session_id,item_id,qty) VALUES(?,?,?)', sessionId, Number(k), qty);
+}
+
+function createSession(s: z.output<typeof SessionInput>): number {
+  return tx(() => {
+    const r = run('INSERT INTO sessions(subarea_id,started_at,duration_min,fights,team,kamas,note,created_at) VALUES(?,?,?,?,?,?,?,?)',
+      s.subareaId, s.startedAt, s.durationMin, s.fights, JSON.stringify(s.team), s.kamas, s.note, new Date().toISOString());
+    const sid = Number(r.lastInsertRowid);
+    saveDrops(sid, s.drops);
+    return sid;
+  });
+}
+
+route('POST', '/api/sessions', async ({ body }) => {
+  const s = parse(SessionInput, body);
+  if (!get('SELECT 1 FROM subareas WHERE id=?', s.subareaId)) throw bad('Zone inconnue');
+  await loadItems(Object.keys(s.drops).map(Number));
+  return { id: createSession(s) };
+});
+
+route('PUT', '/api/sessions/:id', async ({ params, body }) => {
+  const sid = id(params.id);
+  const s = parse(SessionPatch, body);
+  if (!get('SELECT 1 FROM sessions WHERE id=?', sid)) throw notFound();
+  if (s.drops) await loadItems(Object.keys(s.drops).map(Number));
+  tx(() => {
+    const cols: [string, unknown][] = [['started_at', s.startedAt], ['duration_min', s.durationMin], ['fights', s.fights],
+      ['team', s.team && JSON.stringify(s.team)], ['kamas', s.kamas], ['note', s.note]];
+    for (const [c, v] of cols) if (v !== undefined) run(`UPDATE sessions SET ${c}=? WHERE id=?`, v as string | number, sid);
+    if (s.drops) saveDrops(sid, s.drops);
+  });
+  return { ok: true };
+});
+
+/** Un seul drop : deux saisies rapprochées ne s'écrasent pas l'une l'autre. */
+route('PUT', '/api/sessions/:id/drops/:item', async ({ params, body }) => {
+  const sid = id(params.id);
+  const itemId = id(params.item);
+  const qty = parse(z.number().int().min(0), body.qty, 'qty');
+  if (!get('SELECT 1 FROM sessions WHERE id=?', sid)) throw notFound();
+  await loadItems([itemId]);
+  if (qty > 0) run('INSERT INTO session_drops(session_id,item_id,qty) VALUES(?,?,?) ON CONFLICT(session_id,item_id) DO UPDATE SET qty=excluded.qty', sid, itemId, qty);
+  else run('DELETE FROM session_drops WHERE session_id=? AND item_id=?', sid, itemId);
+  return { ok: true };
+});
+
+route('DELETE', '/api/sessions/:id',({ params }) => { run('DELETE FROM sessions WHERE id=?', id(params.id)); return { ok: true }; });
+
+// --- prix HDV ---
+
+const PriceInput = z.object({
+  price: z.number().min(0).nullable().optional(),
+  sales30: z.number().int().min(0).nullable().optional(),
+});
+
+/** Un relevé par objet et par jour : une correction le même jour remplace le relevé au lieu d'en ajouter un. */
+route('PUT', '/api/prices/:id', async ({ params, body }) => {
+  const itemId = id(params.id);
+  const p = parse(PriceInput, body);
+  await loadItems([itemId]);
+  const today = new Date().toISOString().slice(0, 10);
+  const last = get('SELECT * FROM prices WHERE item_id=? ORDER BY id DESC LIMIT 1', itemId);
+  const price = p.price !== undefined ? p.price : (last?.price ?? null);
+  const sales30 = p.sales30 !== undefined ? p.sales30 : (last?.sales30 ?? null);
+  if (last && String(last.at).slice(0, 10) === today) run('UPDATE prices SET price=?, sales30=?, at=? WHERE id=?', price, sales30, new Date().toISOString(), last.id);
+  else run('INSERT INTO prices(item_id,price,sales30,at) VALUES(?,?,?,?)', itemId, price, sales30, new Date().toISOString());
+  return { ok: true };
+});
+
+route('GET', '/api/prices', (): PriceRow[] => {
+  const ids = all<{ id: number }>(`SELECT DISTINCT item_id AS id FROM session_drops UNION SELECT DISTINCT item_id FROM prices`).map((r) => r.id);
+  const latest = latestPrices();
+  const history = new Map<number, PriceRow['history']>();
+  for (const p of all('SELECT item_id, price, sales30, at FROM prices ORDER BY at DESC')) {
+    const h = history.get(p.item_id) ?? [];
+    h.push({ price: p.price, sales30: p.sales30, at: p.at });
+    history.set(p.item_id, h);
+  }
+  const zones = new Map<number, Set<string>>();
+  for (const r of all(`SELECT DISTINCT d.item_id, s2.name FROM session_drops d JOIN sessions s ON s.id=d.session_id JOIN subareas s2 ON s2.id=s.subarea_id`)) {
+    const set = zones.get(r.item_id) ?? new Set();
+    set.add(r.name);
+    zones.set(r.item_id, set);
+  }
+  return itemsOf(ids).map((i) => ({
+    ...i, price: latest[i.id]?.price ?? null, sales30: latest[i.id]?.sales30 ?? null, at: latest[i.id]?.at ?? null,
+    history: history.get(i.id) ?? [], zones: [...(zones.get(i.id) ?? [])].sort(),
+  })).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+});
+
+// --- réglages ---
+
+const SettingsInput = z.object({
+  team: z.array(z.object({ name: z.string().max(40), pp: z.number().min(0).max(1000) })).min(1).max(8),
+  sim: z.object({ enabled: z.boolean(), pps: z.array(z.number().min(0).max(1000)).min(1).max(8) }),
+  formula: z.enum(['community', 'linear']),
+  marketShare: z.number().min(0.01).max(10),
+  server: z.string().max(40),
+}).partial();
+
+route('PUT', '/api/settings', ({ body }): Settings => {
+  const next = { ...getSettings(), ...parse(SettingsInput, body) };
+  setSetting('settings', next);
+  return next;
+});
+
+// --- session en direct : chrono et compteur de combats (le raccourci clavier appelle /api/live/fight) ---
+
+const elapsed = (l: Live, now = Date.now()) => l.elapsedMs + (l.runningSince ? now - l.runningSince : 0);
+
+route('GET', '/api/live', () => live());
+
+route('POST', '/api/live/start', ({ body }) => {
+  const subareaId = id(body.subareaId);
+  if (!get('SELECT 1 FROM subareas WHERE id=?', subareaId)) throw bad('Zone inconnue');
+  if (live()) throw bad('Une session est déjà en cours');
+  const now = Date.now();
+  const l: Live = { subareaId, startedAt: now, elapsedMs: 0, runningSince: now, fights: 0 };
+  setSetting('live', l);
+  return l;
+});
+
+function updateLive(fn: (l: Live) => void): Live {
+  const l = live();
+  if (!l) throw bad('Aucune session en cours : démarre-la depuis la page de la zone');
+  fn(l);
+  setSetting('live', l);
+  return l;
+}
+
+route('POST', '/api/live/fight', ({ body }) => updateLive((l) => {
+  const n = body.delta === undefined ? 1 : parse(z.number().int().min(-10).max(10), body.delta, 'delta');
+  l.fights = Math.max(0, l.fights + n);
+  // un combat compté pendant une pause relance le chrono
+  if (!l.runningSince && n > 0) l.runningSince = Date.now();
+}));
+route('POST', '/api/live/pause', () => updateLive((l) => { if (l.runningSince) { l.elapsedMs = elapsed(l); l.runningSince = null; } }));
+route('POST', '/api/live/resume', () => updateLive((l) => { if (!l.runningSince) l.runningSince = Date.now(); }));
+route('POST', '/api/live/cancel', () => { setSetting('live', null); return { ok: true }; });
+
+/** Termine la session : elle est enregistrée avec la team actuelle, il reste à saisir les drops. */
+route('POST', '/api/live/stop', () => {
+  const l = live();
+  if (!l) throw bad('Aucune session en cours');
+  const durationMin = Math.max(1, Math.round(elapsed(l) / 60000));
+  const sid = createSession({
+    subareaId: l.subareaId, startedAt: new Date(l.startedAt).toISOString(), durationMin, fights: l.fights,
+    team: getSettings().team.map((m) => m.pp), kamas: 0, note: '', drops: {},
+  });
+  setSetting('live', null);
+  return { id: sid, subareaId: l.subareaId };
+});

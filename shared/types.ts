@@ -1,0 +1,100 @@
+// Types partagés entre le serveur et l'interface.
+
+export type Formula = 'community' | 'linear';
+
+export interface TeamMember { name: string; pp: number }
+
+export interface Settings {
+  /** Ta team actuelle : sert de prospection par défaut aux nouvelles sessions. */
+  team: TeamMember[];
+  /** Team simulée : prospection de chaque personnage (1 à 8). */
+  sim: { enabled: boolean; pps: number[] };
+  formula: Formula;
+  /** Part des ventes quotidiennes (ventes 30 j ÷ 30) que tu peux écouler chaque jour, de 0 à 1. */
+  marketShare: number;
+  server: string;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  team: Array.from({ length: 8 }, (_, i) => ({ name: `Perso ${i + 1}`, pp: 100 })),
+  sim: { enabled: false, pps: Array(8).fill(200) },
+  formula: 'community',
+  marketShare: 1,
+  server: '',
+};
+
+export interface ZoneSummary {
+  id: number;
+  name: string;
+  areaId: number;
+  areaName: string;
+  level: number;
+  monsterCount: number;
+  dungeon: boolean;
+  sessions: number;
+  lastSession: string | null;
+}
+
+export interface MonsterDrop { itemId: number; rate: number }
+export interface Monster {
+  id: number;
+  name: string;
+  img: string;
+  levelMin: number;
+  levelMax: number;
+  boss: boolean;
+  drops: MonsterDrop[];
+}
+
+export interface Item { id: number; name: string; img: string; level: number; typeName: string }
+
+export interface Price { itemId: number; price: number | null; sales30: number | null; at: string }
+
+export interface Session {
+  id: number;
+  subareaId: number;
+  startedAt: string;
+  durationMin: number;
+  fights: number;
+  /** Prospection de chaque personnage pendant la session. */
+  team: number[];
+  /** Kamas gagnés directement en combat. */
+  kamas: number;
+  note: string;
+  drops: Record<number, number>;
+}
+
+export interface ZoneDetail {
+  zone: ZoneSummary;
+  monsters: Monster[];
+  items: Item[];
+  prices: Record<number, Price>;
+  sessions: Session[];
+}
+
+export interface Overview {
+  zones: ZoneSummary[];
+  /** Taux de base (%) de chaque objet, par zone : zoneId → itemId → taux des monstres qui le lâchent. */
+  rates: Record<number, Record<number, number[]>>;
+  items: Item[];
+  prices: Record<number, Price>;
+  sessions: Session[];
+}
+
+export interface Live {
+  subareaId: number;
+  startedAt: number;
+  /** Temps cumulé avant la dernière reprise, en ms. */
+  elapsedMs: number;
+  /** Début de la course en cours (null si en pause). */
+  runningSince: number | null;
+  fights: number;
+}
+
+export interface Meta {
+  settings: Settings;
+  sync: { running: boolean; at: string | null; error: string | null; zones: number };
+  live: Live | null;
+}
+
+export interface PriceRow extends Item { price: number | null; sales30: number | null; at: string | null; history: { price: number | null; sales30: number | null; at: string }[]; zones: string[] }

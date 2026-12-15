@@ -1,0 +1,95 @@
+// Petites briques propres à l'app : champ numérique enregistré à la sortie, icône d'objet, barre de simulation.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { FlaskConical } from 'lucide-react';
+import { Segmented, cx } from 'vibe-design';
+import { useMeta, useSaveSettings } from '@/lib/queries';
+import type { Settings } from '@shared/types.ts';
+
+/** Champ numérique : on tape librement, la valeur part à la sortie du champ (ou Entrée) si elle a changé. */
+export function NumInput({ value, onCommit, placeholder, className, min = 0, step, title, disabled }: {
+  value: number | null | undefined; onCommit: (v: number | null) => void; placeholder?: string; className?: string;
+  min?: number; step?: number; title?: string; disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState(value == null ? '' : String(value));
+  const focused = useRef(false);
+  const v0 = value ?? null;
+  // un rechargement des données ne doit pas effacer ce qu'on est en train de taper
+  useEffect(() => { if (!focused.current) setDraft(v0 == null ? '' : String(v0)); }, [v0]);
+  const commit = () => {
+    const t = draft.trim().replace(/\s/g, '').replace(',', '.');
+    const v = t === '' ? null : Number(t);
+    if (v !== null && (!Number.isFinite(v) || v < min)) { setDraft(value == null ? '' : String(value)); return; }
+    if (v !== (value ?? null)) onCommit(v);
+  };
+  return (
+    <input type="text" inputMode="decimal" value={draft} placeholder={placeholder} title={title} disabled={disabled} step={step}
+      onChange={(e) => setDraft(e.target.value)} onBlur={() => { focused.current = false; commit(); }}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setDraft(value == null ? '' : String(value)); } }}
+      onFocus={(e) => { focused.current = true; e.target.select(); }}
+      className={cx('cell', className)} />
+  );
+}
+
+export function ItemIcon({ src, size = 28 }: { src: string; size?: number }) {
+  const [broken, setBroken] = useState(false);
+  if (!src || broken || src.includes('undefined')) return <span className="inline-block shrink-0 rounded bg-panel-2" style={{ width: size, height: size }} />;
+  return <img src={src} alt="" width={size} height={size} loading="lazy" onError={() => setBroken(true)} className="shrink-0 object-contain" style={{ width: size, height: size }} />;
+}
+
+/** Valeur mesurée / simulée côte à côte. */
+export function Dual({ a, b, show }: { a: ReactNode; b: ReactNode; show: boolean }) {
+  if (!show) return <>{a}</>;
+  return <span className="inline-flex flex-col items-end leading-tight"><span>{a}</span><span className="text-sim text-[11px]">{b}</span></span>;
+}
+
+/**
+ * Barre de simulation : taille de la team (B1 à B8) et prospection de chaque personnage.
+ * Les réglages sont gardés côté serveur : la simulation est la même sur toutes les pages.
+ */
+export function SimBar() {
+  const meta = useMeta();
+  const save = useSaveSettings();
+  const s = meta.data?.settings;
+  if (!s) return null;
+  const set = (sim: Settings['sim']) => save.mutate({ sim });
+  const size = s.sim.pps.length;
+  const resize = (n: number) => {
+    const pps = Array.from({ length: n }, (_, i) => s.sim.pps[i] ?? s.sim.pps[s.sim.pps.length - 1] ?? 100);
+    set({ ...s.sim, pps });
+  };
+  const all = (pp: number) => set({ ...s.sim, pps: s.sim.pps.map(() => pp) });
+
+  return (
+    <div className={cx('panel flex flex-wrap items-center gap-x-4 gap-y-2 px-3.5 py-2.5', s.sim.enabled && '!border-sim/50')}>
+      <label className="flex cursor-pointer items-center gap-2 text-sm">
+        <input type="checkbox" checked={s.sim.enabled} onChange={(e) => set({ ...s.sim, enabled: e.target.checked })} className="accent-[var(--sim)]" />
+        <FlaskConical size={15} className={s.sim.enabled ? 'text-sim' : 'text-muted'} />
+        <span className={s.sim.enabled ? 'text-sim' : 'text-muted'}>Simuler une team</span>
+      </label>
+      {s.sim.enabled && (
+        <>
+          <Segmented label="Taille de la team" value={size} onChange={resize}
+            options={[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: n, label: `B${n}` }))} />
+          <div className="flex items-center gap-1.5">
+            <span className="label">PP</span>
+            {s.sim.pps.map((pp, i) => (
+              <NumInput key={i} value={pp} className="!w-14" title={`Prospection du personnage ${i + 1}`}
+                onCommit={(v) => set({ ...s.sim, pps: s.sim.pps.map((x, j) => (j === i ? v ?? 0 : x)) })} />
+            ))}
+          </div>
+          <div className="flex items-center gap-1">
+            <span className="label mr-1">Tous à</span>
+            {[100, 200, 300, 400].map((pp) => <button key={pp} type="button" className="btn !px-2 !py-0.5 num text-[11px]" onClick={() => all(pp)}>{pp}</button>)}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function Th({ children, className, title }: { children?: ReactNode; className?: string; title?: string }) {
+  return <th title={title} className={cx('label whitespace-nowrap px-2 py-2 text-right font-normal first:text-left', className)}>{children}</th>;
+}
+export function Td({ children, className }: { children?: ReactNode; className?: string }) {
+  return <td className={cx('num whitespace-nowrap px-2 py-1.5 text-right text-[13px] first:text-left', className)}>{children}</td>;
+}

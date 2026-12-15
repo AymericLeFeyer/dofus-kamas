@@ -7,11 +7,20 @@ import { PageHeader, Panel, Stat, Empty, Notice, cx, fmt } from 'vibe-design';
 import { useAction, useMeta, useRefresh, useZone } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { evaluate, ppFor100, teamRate, zoneRates } from '@shared/farm.ts';
-import type { Item, Session } from '@shared/types.ts';
-import { NumInput, ItemIcon, SimBar, Th, Td, Dual } from '@/components/ui';
+import type { DropKind, Item, Session } from '@shared/types.ts';
+import { NumInput, ItemIcon, Th, Td, Dual } from '@/components/ui';
 import { basePct, dateFr, dateTimeFr, daysSince, kamas, rate } from '@/lib/format';
 
 type Sel = 'all' | number;
+
+const KIND_ORDER: Record<DropKind, number> = { base: 0, job: 1, global: 2, anomaly: 3 };
+const KIND_STYLE: Record<DropKind, string> = { base: '', job: 'border-gold/50 text-gold', global: 'border-hud/40 text-hud', anomaly: 'border-bad/40 text-bad' };
+const KIND_TIP: Record<DropKind, string> = {
+  base: '',
+  job: 'Drop réservé aux personnages qui ont ce métier (ex. les viandes : Chasseur avec une arme de chasse)',
+  global: 'Drop global : possible sur tous les monstres de la zone',
+  anomaly: 'Seulement quand la zone est sous anomalie temporelle',
+};
 
 export function Zone() {
   const zid = Number(useParams().id);
@@ -37,9 +46,10 @@ export function Zone() {
   const items = useMemo(() => {
     if (!d) return [];
     const byId = new Map<number, Item>([...d.items, ...extra].map((i) => [i.id, i]));
-    // ordre stable pendant la saisie : taux de drop décroissant, puis nom (les ajouts manuels à la fin)
+    // ordre stable pendant la saisie : drops normaux, de métier, globaux, d'anomalie ; puis taux décroissant et nom
     const top = (id: number) => Math.max(-1, ...(rates[id] ?? []));
-    return [...byId.values()].sort((a, b) => top(b.id) - top(a.id) || a.name.localeCompare(b.name, 'fr'));
+    const rank = (id: number) => KIND_ORDER[d.info[id]?.kind ?? 'base'];
+    return [...byId.values()].sort((a, b) => rank(a.id) - rank(b.id) || top(b.id) - top(a.id) || a.name.localeCompare(b.name, 'fr'));
   }, [d, extra, rates]);
 
   const newSession = useAction(() => api<{ id: number }>('/api/sessions', 'POST', {
@@ -86,8 +96,6 @@ export function Zone() {
           </span>
         ))}
       </div>
-
-      <SimBar />
 
       {/* sessions */}
       <div className="flex flex-wrap items-center gap-2">
@@ -140,18 +148,24 @@ export function Zone() {
                   const e = ev.items.find((x) => x.itemId === it.id);
                   const p = d.prices[it.id];
                   const pp = base != null ? ppFor100(base, settings.formula) : null;
-                  const distinct = [...new Set(r)].sort((a, b) => a - b);
+                  const distinct = [...new Set([...r].sort((a, b) => a - b).map(basePct))];
                   const qty = session ? session.drops[it.id] ?? null : e?.qty ?? 0;
                   const stale = p && daysSince(p.at) > 14;
+                  const info = d.info[it.id];
                   return (
                     <tr key={it.id} className="hover:bg-hud/[0.03]">
                       <Td className="pl-4">
                         <span className="flex items-center gap-2 font-sans">
                           <ItemIcon src={it.img} />
-                          <span className="min-w-0"><span className="block max-w-56 truncate text-text">{it.name}</span><span className="block text-[11px] text-faint">{it.typeName} · niv. {it.level}</span></span>
+                          <span className="min-w-0">
+                            <span className="flex items-center gap-1.5"><span className="max-w-56 truncate text-text">{it.name}</span>
+                              {info && <span className={cx('chip !py-0 !text-[10px]', KIND_STYLE[info.kind])} title={KIND_TIP[info.kind]}>{info.label}</span>}
+                            </span>
+                            <span className="block text-[11px] text-faint">{it.typeName} · niv. {it.level}</span>
+                          </span>
                         </span>
                       </Td>
-                      <Td className="text-muted">{distinct.length ? distinct.map(basePct).join(' / ') : '—'}</Td>
+                      <Td className="text-muted">{distinct.length ? distinct.join(' / ') : info?.kind === 'global' ? 'variable' : '—'}</Td>
                       <Td className={cx(simOn && 'text-sim')}>{base != null ? rate(teamRate(base, team, settings.formula)) : '—'}</Td>
                       <Td className={cx(pp == null && 'text-faint')}>{base == null ? '—' : pp == null ? 'impossible' : fmt(pp)}</Td>
                       <Td className="w-24">{session

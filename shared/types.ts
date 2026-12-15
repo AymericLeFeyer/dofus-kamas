@@ -35,7 +35,20 @@ export interface ZoneSummary {
   lastSession: string | null;
 }
 
-export interface MonsterDrop { itemId: number; rate: number }
+/** base : drop normal ; job : métier requis (viandes…) ; anomaly : anomalie temporelle ; global : tous les monstres (Éklâmes…). */
+export type DropKind = 'base' | 'job' | 'anomaly' | 'global';
+
+export interface MonsterDrop {
+  itemId: number;
+  rate: number;
+  kind?: DropKind;
+  jobId?: number;
+  dungeon?: boolean;
+  subarea?: number;
+}
+
+/** Comment un objet tombe dans une zone : type de drop et précision affichée (« Chasseur », « taux variable »…). */
+export interface DropInfo { kind: DropKind; label?: string }
 export interface Monster {
   id: number;
   name: string;
@@ -70,6 +83,8 @@ export interface ZoneDetail {
   items: Item[];
   prices: Record<number, Price>;
   sessions: Session[];
+  /** Type de drop de chaque objet de la zone (absent : drop normal). */
+  info: Record<number, DropInfo>;
 }
 
 export interface Overview {

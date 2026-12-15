@@ -21,7 +21,7 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader kicker="Configuration" title="Réglages" />
+      <PageHeader title="Réglages" />
       <div className="grid gap-4 xl:grid-cols-2">
         <Panel title="Ma team actuelle" right={<span className="text-[12px] text-muted">prospection par défaut des nouvelles sessions</span>}>
           <div className="space-y-1.5">

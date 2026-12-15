@@ -1,6 +1,8 @@
 // Données du jeu depuis DofusDB : liste des zones (synchro complète), monstres et objets d'une zone (à la demande, mis en cache).
 import { all, get, run, tx, getSetting, setSetting } from './db.ts';
 import { DOFUSDB_URL } from './config.ts';
+import { classify, EKLAMES } from '../shared/drops.ts';
+import type { MonsterDrop } from '../shared/types.ts';
 
 const PAGE = 50; // limite imposée par DofusDB
 const HEADERS = { 'user-agent': 'dofus-farm (suivi de farm perso)', accept: 'application/json' };
@@ -35,6 +37,13 @@ async function byIds(path: string, ids: number[]): Promise<Doc[]> {
   }
   return out;
 }
+
+/**
+ * Objets écartés des drops d'une zone : ceux des monstres d'événement (Friandise, Fée d'artifice, Malédiction,
+ * Objet de mutation, Événements) et d'apparat, de quête ou d'alignement. Les objets non échangeables le sont aussi.
+ */
+const EXCLUDED_TYPES = new Set([27, 30, 42, 74, 131]);
+const EXCLUDED_SUPER_TYPES = new Set([14, 22]);
 
 const fr = (n: Doc | undefined) => String(n?.fr ?? n?.en ?? '');
 
@@ -88,9 +97,16 @@ export async function loadZone(subareaId: number, refresh = false): Promise<void
     for (const m of monsters) {
       // archimonstres, monstres de quête et cachés : ils faussent le taux moyen d'une zone
       const skip = m.isQuestMonster || m.isMiniBoss || m.hideInBestiary;
-      const drops = skip ? [] : (m.drops as Doc[] ?? [])
-        .filter((d) => !d.hasCriterions && Array.isArray(d.percentDropsForGrades) && d.percentDropsForGrades.length)
-        .map((d) => ({ itemId: d.objectId as number, rate: Math.round((d.percentDropsForGrades as number[]).reduce((a, b) => a + b, 0) / d.percentDropsForGrades.length * 1000) / 1000 }));
+      const drops: MonsterDrop[] = [];
+      for (const d of skip ? [] : (m.drops as Doc[] ?? [])) {
+        const grades = d.percentDropsForGrades as number[] | undefined;
+        if (!Array.isArray(grades) || !grades.length) continue;
+        const rate = Math.round(grades.reduce((a, b) => a + b, 0) / grades.length * 1000) / 1000;
+        const c = classify(d.hasCriterions ? String(d.criterions ?? '') : '', !!d.isGlobal);
+        if (c.kind === 'skip' || rate <= 0) continue;
+        drops.push({ itemId: d.objectId as number, rate, ...(c.kind !== 'base' && { kind: c.kind }), ...(c.jobId && { jobId: c.jobId }),
+          ...(c.dungeon !== undefined && { dungeon: c.dungeon }), ...(c.subarea && { subarea: c.subarea }) });
+      }
       const levels = (m.grades as Doc[] ?? []).map((g) => g.level as number);
       run(`INSERT INTO monsters(id,name,img,level_min,level_max,boss,drops) VALUES(?,?,?,?,?,?,?)
            ON CONFLICT(id) DO UPDATE SET name=excluded.name, img=excluded.img, level_min=excluded.level_min,
@@ -101,8 +117,17 @@ export async function loadZone(subareaId: number, refresh = false): Promise<void
   for (const r of all<{ drops: string }>(`SELECT drops FROM monsters WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids)) {
     for (const d of JSON.parse(r.drops) as { itemId: number }[]) itemIds.add(d.itemId);
   }
+  for (const e of EKLAMES) itemIds.add(e.itemId);
   await loadItems([...itemIds], refresh);
+  await loadJobs();
   run('UPDATE subareas SET detail_at=? WHERE id=?', new Date().toISOString(), subareaId);
+}
+
+/** Noms des métiers (pour afficher « Chasseur » à côté d'une viande). */
+async function loadJobs(): Promise<void> {
+  if (Object.keys(getSetting<Record<string, string>>('jobs', {})).length) return;
+  const jobs = await every('/jobs', [['$select[]', 'id'], ['$select[]', 'name']]);
+  setSetting('jobs', Object.fromEntries(jobs.map((j) => [j.id, fr(j.name)])));
 }
 
 export async function loadItems(ids: number[], refresh = false): Promise<void> {
@@ -116,9 +141,10 @@ export async function loadItems(ids: number[], refresh = false): Promise<void> {
 function saveItems(items: Doc[]) {
   tx(() => {
     for (const i of items) {
-      run(`INSERT INTO items(id,name,img,level,type_name) VALUES(?,?,?,?,?)
-           ON CONFLICT(id) DO UPDATE SET name=excluded.name, img=excluded.img, level=excluded.level, type_name=excluded.type_name`,
-        i.id, fr(i.name), i.img ?? '', i.level ?? 0, fr(i.type?.name));
+      const out = i.exchangeable === false || EXCLUDED_TYPES.has(i.typeId) || EXCLUDED_SUPER_TYPES.has(i.type?.superTypeId);
+      run(`INSERT INTO items(id,name,img,level,type_name,excluded) VALUES(?,?,?,?,?,?)
+           ON CONFLICT(id) DO UPDATE SET name=excluded.name, img=excluded.img, level=excluded.level, type_name=excluded.type_name, excluded=excluded.excluded`,
+        i.id, fr(i.name), i.img ?? '', i.level ?? 0, fr(i.type?.name), out);
     }
   });
 }

@@ -60,7 +60,7 @@ export function Zones() {
   const sync = meta.data?.sync;
   return (
     <div className="space-y-4">
-      <PageHeader kicker="Atlas" title="Zones de farm" right={
+      <PageHeader title="Zones de farm" right={
         <label className="relative">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher une zone…" className="!py-1.5 !pl-8 text-sm" />

@@ -10,7 +10,10 @@ Outil perso de suivi de farm Dofus : kamas/heure par sous-zone, team de 8 persos
 ## DofusDB
 - `https://api.dofusdb.fr`, sans clé, 50 résultats max par page. `$select[]` casse le champ `img` des objets : récupérer les objets en entier.
 - La liste des zones est synchronisée au premier démarrage (`syncZones`) ; monstres et objets d'une zone sont chargés à sa première ouverture puis mis en cache (`loadZone`, `?refresh=1` pour recharger).
-- Drops : `percentDropsForGrades` (moyenne des grades) ; `hasCriterions` = drop de quête, ignoré. Archimonstres (`isMiniBoss`), monstres de quête et cachés : pas comptés dans les taux.
+- Drops : `percentDropsForGrades` (moyenne des grades). Les conditions (`criterions`) sont lues par `classify` (`shared/drops.ts`) : métier (`Pj`/`PJ`, ex. viandes = Chasseur), anomalie (`HA`/`HS`), donjon (`Mt`), sous-zone (`PB=`) ; quête, événement et code inconnu → drop écarté. `isGlobal` → drop global.
+- Objets écartés (`items.excluded`) : non échangeables, Friandise, Fée d'artifice, Malédiction, Mutation, Événements, apparat, quête. C'est ce qui retire les drops des monstres d'événement (Bouftou d'Halouine…), qui n'ont aucun drapeau dans DofusDB.
+- Éklâmes : absentes des drops DofusDB, ajoutées à chaque zone au palier du niveau max de ses monstres (`eklameFor`).
+- Archimonstres (`isMiniBoss`), monstres de quête et cachés : pas comptés dans les taux.
 
 ## Points d'attention
 - `PUT /api/sessions/:id` est partiel : aucun défaut zod (sinon les champs absents sont écrasés). Les drops se modifient un par un (`PUT /api/sessions/:id/drops/:item`).

@@ -28,7 +28,7 @@ export function Prices() {
 
   return (
     <div className="space-y-4">
-      <PageHeader kicker={meta.data?.settings.server ? `Serveur ${meta.data.settings.server}` : 'Hôtel des ventes'} title="Prix HDV" right={<>
+      <PageHeader title="Prix HDV" right={<>
         <label className="relative">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher…" className="!py-1.5 !pl-8 text-sm" />

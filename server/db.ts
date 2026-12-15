@@ -32,6 +32,10 @@ const MIGRATIONS = [
      session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, item_id INTEGER NOT NULL, qty INTEGER NOT NULL,
      PRIMARY KEY (session_id, item_id)
    );`,
+  // drops conditionnels (viandes, anomalies, globaux) : le cache des monstres est rechargé au nouveau format
+  // objets : type et échangeabilité, pour écarter les objets d'événement et invendables
+  `DELETE FROM monsters; DELETE FROM items; UPDATE subareas SET detail_at = NULL;
+   ALTER TABLE items ADD COLUMN excluded INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;

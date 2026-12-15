@@ -3,8 +3,9 @@ import { z } from 'zod';
 import { route, parse, bad, notFound } from './http.ts';
 import { all, get, run, tx, getSetting, setSetting, getSettings } from './db.ts';
 import { syncZones, syncState, loadZone, loadItems, searchItems } from './dofusdb.ts';
-import type { Item, Live, Meta, Monster, Overview, Price, PriceRow, Session, Settings, ZoneDetail, ZoneSummary } from '../shared/types.ts';
+import type { DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, ZoneDetail, ZoneSummary } from '../shared/types.ts';
 import { zoneRates } from '../shared/farm.ts';
+import { dropsForZone, eklameFor } from '../shared/drops.ts';
 
 // --- lecture ---
 
@@ -21,11 +22,30 @@ const toZone = (r: Record<string, unknown>): ZoneSummary => ({
 
 const toItem = (r: Record<string, unknown>): Item => ({ id: r.id as number, name: r.name as string, img: r.img as string, level: r.level as number, typeName: r.type_name as string });
 
-function monstersOf(ids: number[]): Monster[] {
+/** Monstres d'une zone, avec seulement les drops possibles dans cette zone. */
+function monstersOf(zone: { id: number; dungeon: boolean; monster_ids: string }): Monster[] {
+  const ids: number[] = JSON.parse(zone.monster_ids);
   if (!ids.length) return [];
+  const excluded = new Set(all<{ id: number }>('SELECT id FROM items WHERE excluded=1').map((r) => r.id));
   return all(`SELECT * FROM monsters WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids).map((m) => ({
-    id: m.id, name: m.name, img: m.img, levelMin: m.level_min, levelMax: m.level_max, boss: !!m.boss, drops: JSON.parse(m.drops),
+    id: m.id, name: m.name, img: m.img, levelMin: m.level_min, levelMax: m.level_max, boss: !!m.boss,
+    drops: dropsForZone(JSON.parse(m.drops) as MonsterDrop[], { id: zone.id, dungeon: !!zone.dungeon }).filter((d) => !excluded.has(d.itemId)),
   }));
+}
+
+/** Type de drop de chaque objet d'une zone, plus l'Éklâme du palier de ses monstres. */
+function dropInfo(monsters: Monster[]): { info: Record<number, DropInfo>; eklame: number | null } {
+  const jobs = getSetting<Record<string, string>>('jobs', {});
+  const info: Record<number, DropInfo> = {};
+  for (const m of monsters) for (const d of m.drops) {
+    if (!d.kind || d.kind === 'base' || info[d.itemId]) continue;
+    info[d.itemId] = { kind: d.kind, label: d.kind === 'job' ? jobs[d.jobId ?? -1] ?? 'Métier' : d.kind === 'anomaly' ? 'Anomalie' : 'Global' };
+  }
+  const fighters = monsters.filter((m) => m.drops.length);
+  if (!fighters.length) return { info, eklame: null };
+  const eklame = eklameFor(Math.max(...fighters.map((m) => m.levelMax)));
+  info[eklame] = { kind: 'global', label: 'Global · 1 à 4 %' };
+  return { info, eklame };
 }
 
 function itemsOf(ids: number[]): Item[] {
@@ -78,11 +98,13 @@ route('GET', '/api/zones/:id', async ({ params, query }): Promise<ZoneDetail> =>
   await loadZone(zid, query.get('refresh') === '1');
   const row = get(`${ZONE_SQL} WHERE s.id=?`, zid);
   if (!row) throw notFound();
-  const monsters = monstersOf(JSON.parse(row.monster_ids));
+  const monsters = monstersOf(row as { id: number; dungeon: boolean; monster_ids: string });
   const list = sessions('WHERE subarea_id=?', zid);
+  const { info, eklame } = dropInfo(monsters);
   const itemIds = new Set<number>(monsters.flatMap((m) => m.drops.map((d) => d.itemId)));
+  if (eklame) itemIds.add(eklame);
   for (const s of list) for (const k of Object.keys(s.drops)) itemIds.add(Number(k));
-  return { zone: toZone(row), monsters, items: itemsOf([...itemIds]), prices: latestPrices(), sessions: list };
+  return { zone: toZone(row), monsters, items: itemsOf([...itemIds]), prices: latestPrices(), sessions: list, info };
 });
 
 route('GET', '/api/overview', (): Overview => {
@@ -92,7 +114,7 @@ route('GET', '/api/overview', (): Overview => {
   const rates: Overview['rates'] = {};
   const itemIds = new Set<number>();
   for (const z of zones) {
-    rates[z.id] = zoneRates(monstersOf(JSON.parse(z.monster_ids)));
+    rates[z.id] = zoneRates(monstersOf(z as { id: number; dungeon: boolean; monster_ids: string }));
     for (const k of Object.keys(rates[z.id]!)) itemIds.add(Number(k));
   }
   for (const s of list) for (const k of Object.keys(s.drops)) itemIds.add(Number(k));

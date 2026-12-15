@@ -32,7 +32,7 @@ export function Ranking() {
   const best = rows[0]?.ev;
   return (
     <div className="space-y-4">
-      <PageHeader kicker="Rentabilité" title="Classement" right={
+      <PageHeader title="Classement" right={
         <Segmented label="Trier par" value={sort} onChange={(v) => { setSort(v); localStorage.setItem('farm:sort', v); }} size="md"
           options={[{ value: 'kph', label: 'Kamas / heure' }, { value: 'sellable', label: 'Écoulable / heure' }, { value: 'kpi', label: 'Kamas / combat' }]} />
       } />

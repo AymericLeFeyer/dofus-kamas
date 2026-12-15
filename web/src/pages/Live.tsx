@@ -45,7 +45,7 @@ export function Live() {
   if (live.isPending) return null;
   if (!l) return (
     <div className="space-y-4">
-      <PageHeader kicker="Chrono" title="Session en cours" />
+      <PageHeader title="Session en cours" />
       <Empty>Aucune session en cours. Ouvre une zone et clique sur « Démarrer le chrono ».</Empty>
       <Link to="/" className="btn">Choisir une zone</Link>
     </div>
@@ -67,7 +67,7 @@ export function Live() {
 
   return (
     <div className="space-y-4">
-      <PageHeader kicker="Chrono" title={zone ? <Link to={`/zones/${zone.id}`} className="text-2xl font-semibold hover:text-hud md:text-3xl">{zone.name}</Link> : 'Session en cours'} right={<>
+      <PageHeader title={zone ? <Link to={`/zones/${zone.id}`} className="text-2xl font-semibold hover:text-hud md:text-3xl">{zone.name}</Link> : 'Session en cours'} right={<>
         {l.runningSince
           ? <button type="button" className="btn" onClick={() => act('pause')}><Pause size={14} />Pause</button>
           : <button type="button" className="btn" onClick={() => act('resume')}><Play size={14} />Reprendre</button>}

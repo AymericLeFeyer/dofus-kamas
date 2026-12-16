@@ -60,6 +60,12 @@ const MIGRATIONS = [
   `ALTER TABLE pet_candidates ADD COLUMN sources TEXT;`,
   // familiers candidats : nombre vendu sur 30 jours (au niveau 100), pour juger de la demande
   `ALTER TABLE pet_candidates ADD COLUMN sales30 INTEGER;`,
+  // hôtel des ventes : ce qui est mis en vente (lots de 1, 10, 100 ou 1000, prix du lot), puis vendu
+  `CREATE TABLE listings (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, lot INTEGER NOT NULL, count INTEGER NOT NULL,
+     price INTEGER NOT NULL, listed_at TEXT NOT NULL, sold_at TEXT, note TEXT NOT NULL DEFAULT ''
+   );
+   CREATE INDEX listings_sold ON listings(sold_at);`,
 ];
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;

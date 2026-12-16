@@ -15,6 +15,9 @@ const { run } = await import('../server/db.ts');
 
 run(`INSERT INTO subareas(id,area_id,name,level,monster_ids,dungeon,detail_at) VALUES(444,45,'Champs',5,'[]',0,'2026-01-01')`);
 for (const i of [519, 16512]) run(`INSERT INTO items(id,name,img,level,type_name) VALUES(?,?,'',1,'Plume')`, i, `Objet ${i}`);
+// types d'objets Huzounet déjà lus aujourd'hui : aucune route n'appelle le réseau
+const { setSetting } = await import('../server/db.ts');
+setSetting('huzTypes', { at: new Date().toISOString(), map: { Plume: 'ressources', Familier: 'animaux' } });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function call(method: string, url: string, body: Record<string, unknown> = {}): Promise<any> {
@@ -115,4 +118,34 @@ test('candidats : ventes 30 j saisies sans toucher aux autres champs', async () 
   assert.equal(c.sales30, 12);
   assert.equal(c.price100, 900000);
   await assert.rejects(call('PUT', '/api/pets/candidates/424242', { sales30: 1 }), /Introuvable/);
+});
+
+test('prix : un prix Huzounet ne remplace que s\'il est observé après le dernier relevé', async () => {
+  const { isNewer } = await import('../server/routes.ts');
+  const mine = { at: '2026-12-16T10:00:00Z', observed_at: null };
+  assert.equal(isNewer('2026-12-16T09:00:00Z', mine), false);
+  assert.equal(isNewer('2026-12-16T11:00:00Z', mine), true);
+  assert.equal(isNewer(null, mine), false);
+  assert.equal(isNewer(null, undefined), true);
+  assert.equal(isNewer('2026-12-15T00:00:00Z', { at: '2026-12-16T10:00:00Z', observed_at: '2026-12-14T00:00:00Z' }), true);
+});
+
+test('hôtel des ventes : mise en vente par lots, vente partielle, vendu groupé, retrait', async () => {
+  await call('POST', '/api/listings', { itemId: 519, listedAt: '2026-12-10T10:00:00Z', lines: [{ lot: 100, count: 14, price: 5000 }, { lot: 1000, count: 3, price: 48000 }] });
+  let open = await call('GET', '/api/listings?status=open');
+  assert.equal(open.listings.length, 2);
+  assert.equal(open.items[519].category, 'ressources');
+  const hundred = open.listings.find((l: { lot: number }) => l.lot === 100);
+  const thousand = open.listings.find((l: { lot: number }) => l.lot === 1000);
+  await call('POST', `/api/listings/${hundred.id}/sell`, { count: 4, soldAt: '2026-12-12T10:00:00Z' });
+  await assert.rejects(call('POST', `/api/listings/${hundred.id}/sell`, { count: 50 }), /Seulement 10 lots/);
+  await call('PUT', '/api/listings', { ids: [thousand.id], price: 45000 });
+  await call('PUT', '/api/listings', { ids: [thousand.id], soldAt: '2026-12-13T10:00:00Z' });
+  open = await call('GET', '/api/listings?status=open');
+  assert.deepEqual(open.listings.map((l: { count: number }) => l.count), [10]);
+  const sold = await call('GET', '/api/listings?status=sold');
+  assert.deepEqual(sold.listings.map((l: { count: number; price: number }) => [l.count, l.price]), [[3, 45000], [4, 5000]]);
+  await call('POST', '/api/listings/delete', { ids: [hundred.id] });
+  assert.equal((await call('GET', '/api/listings?status=open')).listings.length, 0);
+  await assert.rejects(call('POST', '/api/listings', { itemId: 519, lines: [{ lot: 50, count: 1, price: 1 }] }));
 });

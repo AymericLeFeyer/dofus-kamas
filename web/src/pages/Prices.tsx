@@ -1,4 +1,4 @@
-// Prix HDV : mettre à jour prix et ventes 30 j de toutes les ressources déjà droppées, sans refaire de session.
+// Marché : prix HDV de tout ce qu'on suit (tes relevés et ceux de Huzounet, sur ton serveur), rangés par hôtel des ventes.
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Search } from 'lucide-react';
@@ -7,7 +7,8 @@ import { usePrices, useRefresh, useMeta } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { NumInput, ItemIcon, Th, Td } from '@/components/ui';
 import { HuzAllButton, HuzButton, priceOrigin } from '@/components/Huz';
-import type { PriceRow } from '@shared/types.ts';
+import { HUZ_SERVERS, type PriceRow } from '@shared/types.ts';
+import { HdvTabs, SellButton, countByCategory, useTab } from '@/components/Hdv';
 
 /** Date du prix : l'observation chez Huzounet, sinon la saisie. */
 const seen = (p: PriceRow) => p.observedAt ?? p.at;
@@ -21,19 +22,22 @@ export function Prices() {
   const refresh = useRefresh();
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
+  const [tab, setTab] = useTab('marche:hdv');
+  const server = HUZ_SERVERS[meta.data?.settings.huzServer ?? 0] ?? '?';
 
   const save = async (id: number, patch: { price?: number | null; sales30?: number | null }) => {
     try { await api(`/api/prices/${id}`, 'PUT', patch); refresh(); } catch (e) { toast.error((e as Error).message); }
   };
 
-  const list = useMemo(() => (prices.data ?? []).filter((p) =>
+  const inTab = useMemo(() => (prices.data ?? []).filter((p) => tab === 'all' || p.category === tab), [prices.data, tab]);
+  const list = useMemo(() => inTab.filter((p) =>
     (filter === 'all' || (filter === 'missing' ? p.price == null || p.sales30 == null : daysSince(seen(p)) > 7))
-    && (!q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()))), [prices.data, filter, q]);
-  const stale = (prices.data ?? []).filter((p) => daysSince(seen(p)) > 7).length;
+    && (!q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()))), [inTab, filter, q]);
+  const stale = inTab.filter((p) => daysSince(seen(p)) > 7).length;
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Prix HDV" right={<>
+      <PageHeader title="Marché" kicker={`Hôtel des ventes · ${server}`} right={<>
         <label className="relative">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher…" className="!py-1.5 !pl-8 text-sm" />
@@ -42,7 +46,8 @@ export function Prices() {
           options={[{ value: 'all', label: 'Toutes' }, { value: 'stale', label: `Plus de 7 j (${stale})` }, { value: 'missing', label: 'Incomplètes' }]} />
         <HuzAllButton ids={list.map((p) => p.id)} />
       </>} />
-      <p className="text-sm text-muted">Chaque relevé est daté et gardé : un nouveau prix ne remplace que celui du jour. Le classement se recalcule aussitôt. Tab passe au champ suivant.</p>
+      <HdvTabs value={tab} onChange={setTab} counts={countByCategory(prices.data ?? [], (p) => p.category)} />
+      <p className="text-sm text-muted">Tes prix et ceux de Huzounet ({server}), datés et gardés : un prix Huzounet ne remplace le tien que s’il a été observé après. Le classement se recalcule aussitôt. Tab passe au champ suivant.</p>
       {prices.isSuccess && !list.length && <Empty>{prices.data.length ? 'Rien à mettre à jour avec ce filtre.' : 'Les ressources apparaissent ici dès qu’elles ont un drop ou un prix.'}</Empty>}
       {list.length > 0 && (
         <Panel className="!px-0">
@@ -50,7 +55,7 @@ export function Prices() {
             <table className="w-full border-collapse">
               <thead className="border-b border-line">
                 <tr>
-                  <Th className="pl-4">Ressource</Th>
+                  <Th className="pl-4">Objet</Th>
                   <Th className="!text-left">Zones</Th>
                   <Th>Prix unitaire</Th>
                   <Th>Ventes 30 j</Th>
@@ -65,7 +70,7 @@ export function Prices() {
                   const delta = prev?.price && p.price ? (p.price - prev.price) / prev.price : null;
                   return (
                     <tr key={p.id} className="hover:bg-hud/[0.03]">
-                      <Td className="pl-4"><span className="flex items-center gap-2 font-sans"><ItemIcon src={p.img} /><span className="max-w-56 truncate text-text">{p.name}</span></span></Td>
+                      <Td className="pl-4"><span className="flex items-center gap-2 font-sans"><ItemIcon src={p.img} /><span className="max-w-56 truncate text-text">{p.name}</span><SellButton item={p} /></span></Td>
                       <Td className="max-w-64 truncate !text-left font-sans text-[12px] text-muted">{p.zones.join(', ') || '—'}</Td>
                       <Td className="w-36"><span className="flex items-center gap-0.5"><NumInput value={p.price} placeholder="—" title={priceOrigin(p)} onCommit={(v) => save(p.id, { price: v })} /><HuzButton itemId={p.id} price={p} /></span></Td>
                       <Td className="w-28"><NumInput value={p.sales30} placeholder="—" onCommit={(v) => save(p.id, { sales30: v == null ? null : Math.round(v) })} /></Td>

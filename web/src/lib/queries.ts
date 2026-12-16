@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from './api';
-import type { GearData, PetCandidates, PetData, Meta, Overview, PriceRow, Settings, ZoneDetail, ZoneSummary } from '@shared/types.ts';
+import type { GearData, Listings, PetCandidates, PetData, Meta, Overview, PriceRow, Settings, ZoneDetail, ZoneSummary } from '@shared/types.ts';
 
 export const useMeta = () => useQuery({
   queryKey: ['meta'], queryFn: () => api<Meta>('/api/meta'),
@@ -21,6 +21,7 @@ export const usePets = () => useQuery({ queryKey: ['pets'], queryFn: () => api<P
   refetchInterval: (q) => (q.state.data?.state.running ? 3000 : false) });
 export const usePetCandidates = () => useQuery({ queryKey: ['pet-candidates'], queryFn: () => api<PetCandidates>('/api/pets/candidates') });
 export const useGear = () => useQuery({ queryKey: ['gear'], queryFn: () => api<GearData>('/api/gear') });
+export const useListings = (status: 'open' | 'sold') => useQuery({ queryKey: ['listings', status], queryFn: () => api<Listings>(`/api/listings?status=${status}`) });
 export const usePrices = () => useQuery({ queryKey: ['prices'], queryFn: () => api<PriceRow[]>('/api/prices') });
 
 export const useRefresh = () => {

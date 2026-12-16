@@ -5,8 +5,9 @@ import { all, get, run, tx, getSetting, setSetting, getSettings } from './db.ts'
 import { syncZones, syncState, loadZone, loadItems, searchItems, searchGear, loadRecipe, searchPets, loadPetSources } from './dofusdb.ts';
 import { doobData, refreshDoob } from './doob.ts';
 import { petRows, petState, refreshPets } from './pets.ts';
-import { huzPrices, huzExchange, exchangeNote } from './huzounet.ts';
-import type { Break, Gear, GearData, PetData, PetCandidate, PetCandidates, PetSource, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, HuzResult, ZoneDetail, ZoneSummary } from '../shared/types.ts';
+import { huzPrices, huzExchange, exchangeNote, huzCategories } from './huzounet.ts';
+import { categoryOf } from '../shared/hdv.ts';
+import type { Break, Gear, GearData, PetData, PetCandidate, PetCandidates, PetSource, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, HuzResult, Listing, Listings, ListingItem, ZoneDetail, ZoneSummary } from '../shared/types.ts';
 import { zoneRates } from '../shared/farm.ts';
 import { dropsForZone, eklameFor } from '../shared/drops.ts';
 
@@ -212,7 +213,10 @@ const PriceInput = z.object({
   sales30: z.number().int().min(0).nullable().optional(),
 });
 
-/** Un relevé par objet et par jour : une correction le même jour remplace le relevé au lieu d'en ajouter un. */
+/**
+ * Un relevé par objet, par jour et par source : une correction le même jour remplace le relevé de la même source ;
+ * un prix Huzounet n'écrase jamais un prix saisi du jour (il s'ajoute après lui).
+ */
 function savePrice(itemId: number, p: { price?: number | null; sales30?: number | null }, source: string | null = null, observedAt: string | null = null) {
   const today = new Date().toISOString().slice(0, 10);
   const last = get('SELECT * FROM prices WHERE item_id=? ORDER BY id DESC LIMIT 1', itemId);
@@ -220,7 +224,7 @@ function savePrice(itemId: number, p: { price?: number | null; sales30?: number 
   const sales30 = p.sales30 !== undefined ? p.sales30 : (last?.sales30 ?? null);
   // une saisie des seules ventes 30 j garde la source du prix
   if (p.price === undefined && last) { source = last.source ?? null; observedAt = last.observed_at ?? null; }
-  if (last && String(last.at).slice(0, 10) === today) run('UPDATE prices SET price=?, sales30=?, at=?, source=?, observed_at=? WHERE id=?', price, sales30, new Date().toISOString(), source, observedAt, last.id);
+  if (last && String(last.at).slice(0, 10) === today && (last.source ?? null) === source) run('UPDATE prices SET price=?, sales30=?, at=?, source=?, observed_at=? WHERE id=?', price, sales30, new Date().toISOString(), source, observedAt, last.id);
   else run('INSERT INTO prices(item_id,price,sales30,at,source,observed_at) VALUES(?,?,?,?,?,?)', itemId, price, sales30, new Date().toISOString(), source, observedAt);
 }
 
@@ -232,18 +236,33 @@ route('PUT', '/api/prices/:id', async ({ params, body }) => {
   return { ok: true };
 });
 
-/** Prix lus sur l'HDV communautaire Huzounet (usage perso, au clic) : un relevé du jour par objet trouvé. */
+/**
+ * Prix lus sur l'HDV communautaire Huzounet (usage perso, au clic) : un relevé du jour par objet trouvé,
+ * seulement si l'observation Huzounet est plus récente que le dernier prix connu (saisi ou lu).
+ */
 route('POST', '/api/prices/huzounet', async ({ body }): Promise<HuzResult> => {
   const { itemIds } = parse(z.object({ itemIds: z.array(z.number().int().positive()).min(1).max(2000) }), body);
   const ids = [...new Set(itemIds)];
   const found = await huzPrices(getSettings().huzServer, ids);
   await loadItems([...found.keys()]);
-  let stale = 0;
-  for (const [itemId, h] of found) { savePrice(itemId, { price: h.price }, 'huzounet', h.at); if (h.stale) stale++; }
-  return { updated: found.size, missing: ids.length - found.size, stale };
+  let stale = 0, kept = 0, updated = 0;
+  for (const [itemId, h] of found) {
+    if (!isNewer(h.at, get('SELECT price, at, observed_at FROM prices WHERE item_id=? AND price IS NOT NULL ORDER BY id DESC LIMIT 1', itemId))) { kept++; continue; }
+    savePrice(itemId, { price: h.price }, 'huzounet', h.at); updated++;
+    if (h.stale) stale++;
+  }
+  return { updated, missing: ids.length - found.size, stale, kept };
 });
 
-route('GET', '/api/prices', (): PriceRow[] => {
+/** Une observation Huzounet remplace le dernier prix seulement si elle est plus récente que lui (date d'observation, sinon de saisie). */
+export function isNewer(observedAt: string | null, last: { at: string; observed_at: string | null } | undefined): boolean {
+  if (!last) return true;
+  if (!observedAt) return false;
+  return new Date(observedAt).getTime() > new Date(last.observed_at ?? last.at).getTime();
+}
+
+route('GET', '/api/prices', async (): Promise<PriceRow[]> => {
+  const cats = await huzCategories();
   const ids = all<{ id: number }>(`SELECT DISTINCT item_id AS id FROM session_drops UNION SELECT DISTINCT item_id FROM prices UNION SELECT item_id FROM gear`).map((r) => r.id);
   const latest = latestPrices();
   const history = new Map<number, PriceRow['history']>();
@@ -259,7 +278,7 @@ route('GET', '/api/prices', (): PriceRow[] => {
     zones.set(r.item_id, set);
   }
   return itemsOf(ids).map((i) => ({
-    ...i, price: latest[i.id]?.price ?? null, sales30: latest[i.id]?.sales30 ?? null, at: latest[i.id]?.at ?? null,
+    ...i, category: categoryOf(i.typeName, cats), price: latest[i.id]?.price ?? null, sales30: latest[i.id]?.sales30 ?? null, at: latest[i.id]?.at ?? null,
     source: latest[i.id]?.source ?? null, observedAt: latest[i.id]?.observedAt ?? null,
     history: history.get(i.id) ?? [], zones: [...(zones.get(i.id) ?? [])].sort(),
   })).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
@@ -278,7 +297,7 @@ const SettingsInput = z.object({
   huzServer: z.number().int().positive(),
   petCroquette: z.number().min(0).max(1e9),
   petBudget: z.number().min(0).max(1e12).nullable(),
-  petFavorites: z.array(z.string().max(200)).max(1000),
+  petHidden: z.array(z.string().max(200)).max(5000),
 }).partial();
 
 route('PUT', '/api/settings', ({ body }): Settings => {
@@ -528,3 +547,78 @@ route('POST', '/api/pets/candidates/:id/huzounet', async ({ params }) => {
 });
 
 route('DELETE', '/api/pets/candidates/:id', ({ params }) => { run('DELETE FROM pet_candidates WHERE item_id=?', id(params.id)); return { ok: true }; });
+
+// --- hôtel des ventes : objets mis en vente, puis vendus ---
+
+const toListing = (r: Record<string, unknown>): Listing => ({
+  id: r.id as number, itemId: r.item_id as number, lot: r.lot as number, count: r.count as number, price: r.price as number,
+  listedAt: r.listed_at as string, soldAt: (r.sold_at as string | null) ?? null, note: r.note as string,
+});
+
+route('GET', '/api/listings', async ({ query }): Promise<Listings> => {
+  const sold = query.get('status') === 'sold';
+  const listings = all(`SELECT * FROM listings WHERE sold_at IS ${sold ? 'NOT NULL ORDER BY sold_at DESC' : 'NULL ORDER BY listed_at DESC'}, id DESC`).map(toListing);
+  const cats = await huzCategories();
+  const items: Record<number, ListingItem> = {};
+  for (const i of itemsOf([...new Set(listings.map((l) => l.itemId))])) items[i.id] = { ...i, category: categoryOf(i.typeName, cats) };
+  return { listings, items, prices: latestPrices() };
+});
+
+const Lot = z.union([z.literal(1), z.literal(10), z.literal(100), z.literal(1000)]);
+const Iso = z.string().datetime({ offset: true });
+
+/** Mise en vente : une ligne par (lot, nombre de lots, prix du lot), ex. 14 lots de 100 + 3 lots de 1000. */
+route('POST', '/api/listings', async ({ body }) => {
+  const b = parse(z.object({
+    itemId: z.number().int().positive(),
+    lines: z.array(z.object({ lot: Lot, count: z.number().int().min(1).max(10000), price: z.number().int().min(1).max(1e12) })).min(1).max(20),
+    listedAt: Iso.optional(),
+  }), body);
+  await loadItems([b.itemId]);
+  const at = b.listedAt ?? new Date().toISOString();
+  tx(() => { for (const l of b.lines) run('INSERT INTO listings(item_id,lot,count,price,listed_at) VALUES(?,?,?,?,?)', b.itemId, l.lot, l.count, l.price, at); });
+  return { ok: true };
+});
+
+/** Modification groupée : prix du lot, vendu (date) ou remis en vente (null), date de mise en vente. */
+route('PUT', '/api/listings', ({ body }) => {
+  const b = parse(z.object({
+    ids: z.array(z.number().int().positive()).min(1).max(5000),
+    price: z.number().int().min(1).max(1e12).optional(),
+    soldAt: Iso.nullable().optional(),
+    listedAt: Iso.optional(),
+    note: z.string().max(500).optional(),
+  }), body);
+  const marks = b.ids.map(() => '?').join(',');
+  tx(() => {
+    if (b.price !== undefined) run(`UPDATE listings SET price=? WHERE id IN (${marks})`, b.price, ...b.ids);
+    if (b.soldAt !== undefined) run(`UPDATE listings SET sold_at=? WHERE id IN (${marks})`, b.soldAt, ...b.ids);
+    if (b.listedAt !== undefined) run(`UPDATE listings SET listed_at=? WHERE id IN (${marks})`, b.listedAt, ...b.ids);
+    if (b.note !== undefined) run(`UPDATE listings SET note=? WHERE id IN (${marks})`, b.note, ...b.ids);
+  });
+  return { ok: true };
+});
+
+/** Vente d'une partie des lots d'une ligne : la ligne garde le reste, une ligne vendue est créée pour la partie. */
+route('POST', '/api/listings/:id/sell', ({ params, body }) => {
+  const lid = id(params.id);
+  const b = parse(z.object({ count: z.number().int().min(1), soldAt: Iso.optional() }), body);
+  const l = get('SELECT * FROM listings WHERE id=? AND sold_at IS NULL', lid);
+  if (!l) throw notFound();
+  if (b.count > l.count) throw bad(`Seulement ${l.count} lots en vente`);
+  const at = b.soldAt ?? new Date().toISOString();
+  tx(() => {
+    if (b.count === l.count) run('UPDATE listings SET sold_at=? WHERE id=?', at, lid);
+    else {
+      run('UPDATE listings SET count=count-? WHERE id=?', b.count, lid);
+      run('INSERT INTO listings(item_id,lot,count,price,listed_at,sold_at,note) VALUES(?,?,?,?,?,?,?)', l.item_id, l.lot, b.count, l.price, l.listed_at, at, l.note);
+    }
+  });
+  return { ok: true };
+});
+
+route('POST', '/api/listings/delete', ({ body }) => {
+  const { ids } = parse(z.object({ ids: z.array(z.number().int().positive()).min(1).max(5000) }), body);
+  run(`DELETE FROM listings WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids);
+  return { ok: true };
+});

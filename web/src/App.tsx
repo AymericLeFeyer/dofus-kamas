@@ -10,6 +10,8 @@ import { HistoryPage } from './pages/HistoryPage';
 import { Breaking } from './pages/Breaking';
 import { Pets } from './pages/Pets';
 import { PetCandidatesPage } from './pages/PetCandidates';
+import { OnSale } from './pages/OnSale';
+import { SalesHistory } from './pages/SalesHistory';
 
 /** Anciennes adresses (avant les sections Farm / Équipements / Divers). */
 function OldZone() { return <Navigate to={`/farm/zones/${useParams().id}`} replace />; }
@@ -31,14 +33,18 @@ export function App() {
         <Route path="/familiers/nourriture" element={<Pets />} />
         <Route path="/familiers/candidats" element={<PetCandidatesPage />} />
         <Route path="/equipements/familiers" element={<Navigate to="/familiers/nourriture" replace />} />
-        <Route path="/divers" element={<Navigate to="/divers/prix" replace />} />
-        <Route path="/divers/prix" element={<Prices />} />
+        <Route path="/hdv" element={<Navigate to="/hdv/marche" replace />} />
+        <Route path="/hdv/marche" element={<Prices />} />
+        <Route path="/hdv/en-vente" element={<OnSale />} />
+        <Route path="/hdv/ventes" element={<SalesHistory />} />
+        <Route path="/divers" element={<Navigate to="/hdv/marche" replace />} />
+        <Route path="/divers/prix" element={<Navigate to="/hdv/marche" replace />} />
         <Route path="/reglages" element={<SettingsPage />} />
         <Route path="/zones/:id" element={<OldZone />} />
         <Route path="/classement" element={<Navigate to="/farm/classement" replace />} />
         <Route path="/historique" element={<Navigate to="/farm/historique" replace />} />
         <Route path="/session" element={<Navigate to="/farm/session" replace />} />
-        <Route path="/prix" element={<Navigate to="/divers/prix" replace />} />
+        <Route path="/prix" element={<Navigate to="/hdv/marche" replace />} />
         <Route path="*" element={<Navigate to="/farm/zones" replace />} />
       </Routes>
     </Layout>

@@ -18,8 +18,10 @@ function useHuz() {
     try {
       const r = await api<HuzResult>('/api/prices/huzounet', 'POST', { itemIds: ids });
       refresh();
-      if (!r.updated) toast.message(ids.length > 1 ? 'Aucun prix sur Huzounet pour ces objets.' : 'Pas de prix sur Huzounet pour cet objet.');
-      else if (!quiet || r.stale) toast.success(`${r.updated} prix mis à jour depuis Huzounet${r.missing ? `, ${r.missing} sans prix` : ''}${r.stale ? ` · ${r.stale} relevé${r.stale > 1 ? 's' : ''} ancien${r.stale > 1 ? 's' : ''}` : ''}`);
+      const keptMsg = r.kept ? `${r.kept} prix gardé${r.kept > 1 ? 's' : ''} : ton relevé est plus récent` : '';
+      if (!r.updated) toast.message(keptMsg ? (ids.length > 1 ? `Rien de plus récent sur Huzounet · ${keptMsg}` : 'Ton prix est plus récent que celui de Huzounet : gardé.')
+        : ids.length > 1 ? 'Aucun prix sur Huzounet pour ces objets.' : 'Pas de prix sur Huzounet pour cet objet.');
+      else if (!quiet || r.stale) toast.success(`${r.updated} prix mis à jour depuis Huzounet${r.missing ? `, ${r.missing} sans prix` : ''}${r.stale ? ` · ${r.stale} relevé${r.stale > 1 ? 's' : ''} ancien${r.stale > 1 ? 's' : ''}` : ''}${keptMsg ? ` · ${keptMsg}` : ''}`);
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   return { run, busy };

@@ -2,7 +2,12 @@
 // Usage perso uniquement, au clic : on ne garde que le prix unitaire et sa date, jamais republiés.
 // Les objets ont les mêmes ids que DofusDB ; 50 objets au plus par appel.
 
+import { getSetting, setSetting } from './db.ts';
+import { categoriesFromTypes } from '../shared/hdv.ts';
+import type { HdvCategory } from '../shared/types.ts';
+
 const BASE = 'https://huzounet.fr/api/market/prices';
+const HEADERS = { 'user-agent': 'dofus-kamas (outil perso)', accept: 'application/json' };
 const BATCH = 50;
 
 export interface HuzPrice { price: number; at: string | null; stale: boolean; support: number }
@@ -64,4 +69,26 @@ export async function huzExchange(server: number, itemId: number): Promise<HuzEx
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Huzounet a répondu ${res.status}`);
   return parseExchange(await res.json());
+}
+
+/**
+ * Type d'objet → HDV, d'après la liste des types de Huzounet : relue au plus une fois par jour,
+ * 10 min entre deux tentatives après une erreur ; en cas d'échec, la dernière liste lue sert.
+ */
+let typesTry = 0;
+export async function huzCategories(): Promise<Record<string, HdvCategory>> {
+  const cached = getSetting<{ at: string; map: Record<string, HdvCategory> } | null>('huzTypes', null);
+  const fresh = cached && Date.now() - new Date(cached.at).getTime() < 86_400_000;
+  if (fresh || Date.now() - typesTry < 10 * 60_000) return cached?.map ?? {};
+  typesTry = Date.now();
+  try {
+    const res = await fetch('https://huzounet.fr/api/market/types', { headers: HEADERS, signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw new Error(`Huzounet a répondu ${res.status}`);
+    const map = categoriesFromTypes(await res.json());
+    if (!Object.keys(map).length) throw new Error('liste des types vide');
+    setSetting('huzTypes', { at: new Date().toISOString(), map });
+    return map;
+  } catch {
+    return cached?.map ?? {};
+  }
 }

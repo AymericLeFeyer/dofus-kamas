@@ -11,6 +11,7 @@ import type { DropKind, Item, Session } from '@shared/types.ts';
 import { NumInput, ItemIcon, Th, Td, Dual } from '@/components/ui';
 import { SessionHistory } from '@/components/History';
 import { SessionModal } from '@/components/SessionModal';
+import { SellButton } from '@/components/Hdv';
 import { HuzAllButton, HuzButton, priceOrigin } from '@/components/Huz';
 import { basePct, dateTimeFr, daysSince, kamas, rate } from '@/lib/format';
 
@@ -179,6 +180,7 @@ export function Zone() {
                           <span className="min-w-0">
                             <span className="flex items-center gap-1.5"><span className="max-w-56 truncate text-text">{it.name}</span>
                               {info && <span className={cx('chip !py-0 !text-[10px]', KIND_STYLE[info.kind])} title={KIND_TIP[info.kind]}>{KindIcon && <KindIcon size={10} />}{info.label}</span>}
+                              <SellButton item={it} className="opacity-0 group-hover:opacity-100 focus:opacity-100" />
                               <button type="button" onClick={() => toggleHidden(it.id)} title={isHidden ? 'Réafficher cette ressource' : 'Masquer cette ressource (dans toutes les zones)'}
                                 className={cx('ml-0.5 text-faint transition hover:text-hud', !isHidden && 'opacity-0 group-hover:opacity-100 focus:opacity-100')}>
                                 {isHidden ? <Eye size={13} /> : <EyeOff size={13} />}

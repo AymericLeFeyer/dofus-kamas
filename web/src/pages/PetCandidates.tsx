@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { evalCandidate, type Acquisition, type CandidateEval } from '@shared/pets.ts';
 import type { Item, PetCandidate, Price } from '@shared/types.ts';
 import { useSavePrice } from '@/components/Gear';
-import { ItemIcon, NumInput, Th, Td } from '@/components/ui';
+import { ItemIcon, Modal, NumInput, Th, Td } from '@/components/ui';
 import { kamas, kamasN } from '@/lib/format';
 import { HuzAllButton, HuzButton, priceOrigin } from '@/components/Huz';
 
@@ -244,26 +244,6 @@ function Sources({ c }: { c: PetCandidate }) {
             ))}
           </ul>
         )}
-    </div>
-  );
-}
-
-/** Fenêtre centrée, fermée par Échap ou un clic à côté. */
-function Modal({ title, icon, onClose, children }: { title: string; icon?: string; onClose: () => void; children: React.ReactNode }) {
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc);
-  }, [onClose]);
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-[12vh] backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="panel w-full max-w-lg !bg-panel p-5" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="mb-4 flex items-center gap-3">
-          {icon && <ItemIcon src={icon} size={40} />}
-          <h2 className="text-base font-semibold">{title}</h2>
-          <button type="button" className="btn ml-auto !px-2 !py-1" onClick={onClose} title="Fermer (Échap)"><X size={14} /></button>
-        </div>
-        {children}
-      </div>
     </div>
   );
 }

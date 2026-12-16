@@ -24,7 +24,8 @@ export interface Settings {
   /** Familiers : budget maximum pour monter un familier du niveau 1 au niveau 100 (null : pas de plafond). */
   petBudget: number | null;
   /** Familiers : ressources favorites (par nom), affichées en premier. */
-  petFavorites: string[];
+  /** Familiers : ressources cachées de la Nourriture (jamais rentables), par nom. */
+  petHidden: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -38,7 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   huzServer: 292,
   petCroquette: 20000,
   petBudget: null,
-  petFavorites: [],
+  petHidden: [],
 };
 
 export interface ZoneSummary {
@@ -136,7 +137,7 @@ export interface Meta {
   live: Live | null;
 }
 
-export interface PriceRow extends Item { price: number | null; sales30: number | null; at: string | null; source: string | null; observedAt: string | null; history: { price: number | null; sales30: number | null; at: string }[]; zones: string[] }
+export interface PriceRow extends Item { category: HdvCategory; price: number | null; sales30: number | null; at: string | null; source: string | null; observedAt: string | null; history: { price: number | null; sales30: number | null; at: string }[]; zones: string[] }
 
 // --- équipements : brisage et craft + FM + revente ---
 
@@ -217,4 +218,18 @@ export const HUZ_SERVERS: Record<number, string> = {
   354: 'Mikhal', 50: 'Ombre', 292: 'Orukam', 350: 'Rafal', 352: 'Salar', 290: 'Tal Kasha', 293: 'Tylezia',
 };
 
-export interface HuzResult { updated: number; missing: number; stale: number }
+/** `kept` : prix Huzounet ignorés parce que ton relevé est plus récent. */
+export interface HuzResult { updated: number; missing: number; stale: number; kept: number }
+
+/** Les hôtels des ventes du jeu, tels qu'on les distingue ici. */
+export type HdvCategory = 'ressources' | 'consommables' | 'equipements' | 'animaux';
+
+/** Une ligne mise en vente : `count` lots de `lot` unités, à `price` kamas le lot. */
+export interface Listing {
+  id: number; itemId: number; lot: number; count: number; price: number;
+  listedAt: string; soldAt: string | null; note: string;
+}
+
+export interface ListingItem extends Item { category: HdvCategory }
+
+export interface Listings { listings: Listing[]; items: Record<number, ListingItem>; prices: Record<number, Price> }

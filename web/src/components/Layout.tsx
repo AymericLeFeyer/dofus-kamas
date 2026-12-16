@@ -1,7 +1,7 @@
 // Mise en page : le cadre commun de Vibe Design (AppShell).
 import { useEffect, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
-import { Map, Trophy, Coins, Timer, Settings, History, Hammer, PawPrint, Bone } from 'lucide-react';
+import { Map, Trophy, Coins, Timer, Settings, History, Hammer, PawPrint, Bone, Tags, ChartColumn } from 'lucide-react';
 import { AppShell, SidebarSection, StatusRow, type NavItem } from 'vibe-design';
 import { useMeta } from '@/lib/queries';
 
@@ -22,7 +22,9 @@ export function Layout({ children }: { children: ReactNode }) {
     // Craft FM Revente (pages/CraftFm.tsx) : retiré du menu le temps de revoir son fonctionnement
     { to: '/familiers/nourriture', label: 'Nourriture', icon: Bone, group: 'Familiers' },
     { to: '/familiers/candidats', label: 'Candidats', icon: PawPrint, group: 'Familiers' },
-    { to: '/divers/prix', label: 'Prix HDV', icon: Coins, group: 'Divers', mobile: 'more' },
+    { to: '/hdv/marche', label: 'Marché', icon: Coins, group: 'Hôtel des ventes', mobile: 'more' },
+    { to: '/hdv/en-vente', label: 'En vente', icon: Tags, group: 'Hôtel des ventes', mobile: 'more' },
+    { to: '/hdv/ventes', label: 'Historique des ventes', short: 'Ventes', icon: ChartColumn, group: 'Hôtel des ventes', mobile: 'more' },
     { to: '/reglages', label: 'Réglages', icon: Settings, mobile: 'more', bottom: true },
   ];  const status = (
     <SidebarSection title="État">

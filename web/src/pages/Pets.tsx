@@ -1,7 +1,7 @@
 // Familiers : jusqu'à quel prix chaque ressource vaut le coup pour monter un familier du niveau 1 au niveau 100,
 // comparé à la Croquette enrichie (et au budget maximum qu'on se fixe).
 import { useMemo, useState } from 'react';
-import { RefreshCw, Search, Star } from 'lucide-react';
+import { Eye, EyeOff, RefreshCw, Search } from 'lucide-react';
 import { PageHeader, Panel, Empty, Notice, cx, fmt } from 'vibe-design';
 import { useAction, useMeta, usePets, useSaveSettings } from '@/lib/queries';
 import { api } from '@/lib/api';
@@ -25,22 +25,30 @@ export function Pets() {
   const [q, setQ] = useState('');
   const [missing, setMissing] = useState(false);
   const [tiny, setTiny] = useState(false);
+  const [onlyOk, setOnlyOk] = useState(() => localStorage.getItem('nourriture:rentables') === '1');
+  const [showHidden, setShowHidden] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const s = meta.data?.settings; const d = pets.data;
-  const favs = useMemo(() => new Set(s?.petFavorites ?? []), [s?.petFavorites]);
+  const hidden = useMemo(() => new Set(s?.petHidden ?? []), [s?.petHidden]);
 
   const rows = useMemo(() => {
     if (!d || !s) return [];
     const nq = norm(q.trim());
     return d.foods
       .map((f) => ({ ...f, price: maxUnitPrice(f.xp, s.petCroquette, s.petBudget) }))
-      .filter((f) => (missing || f.item) && (tiny || f.price.max >= 1 || favs.has(f.name)) && (!nq || norm(f.name).includes(nq)))
-      // favoris d'abord, puis niveau décroissant, puis XP
-      .sort((a, b) => Number(favs.has(b.name)) - Number(favs.has(a.name)) || (b.item?.level ?? -1) - (a.item?.level ?? -1) || b.xp - a.xp || a.name.localeCompare(b.name, 'fr'));
-  }, [d, s, q, missing, tiny, favs]);
+      .filter((f) => {
+        if (showHidden ? !hidden.has(f.name) : hidden.has(f.name)) return false;
+        const hdv = f.item ? d.prices[f.item.id]?.price ?? null : null;
+        // rentable : un prix HDV connu, au plus le prix max par unité
+        if (onlyOk && !(hdv != null && hdv <= f.price.max)) return false;
+        return (missing || f.item) && (tiny || f.price.max >= 1 || onlyOk) && (!nq || norm(f.name).includes(nq));
+      })
+      // niveau décroissant, puis XP
+      .sort((a, b) => (b.item?.level ?? -1) - (a.item?.level ?? -1) || b.xp - a.xp || a.name.localeCompare(b.name, 'fr'));
+  }, [d, s, q, missing, tiny, hidden, onlyOk, showHidden]);
   if (!s) return null;
 
-  const toggleFav = (name: string) => save.mutate({ petFavorites: favs.has(name) ? [...favs].filter((x) => x !== name) : [...favs, name] });
+  const toggleHidden = (name: string) => save.mutate({ petHidden: hidden.has(name) ? [...hidden].filter((x) => x !== name) : [...hidden, name] });
   const perXp = Math.min(s.petCroquette / CROQUETTE_XP, s.petBudget != null ? s.petBudget / PET_XP_100 : Infinity);
   const croquettes = Math.ceil(PET_XP_100 / CROQUETTE_XP);
   const absent = d ? d.foods.filter((f) => !f.item).length : 0;
@@ -73,7 +81,11 @@ export function Pets() {
       {state?.running && !d?.foods.length && <Notice>Chargement du tableau d’XP des ressources (Jeuxonline) et rapprochement avec DofusDB…</Notice>}
 
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
+        <label className="flex items-center gap-1.5" title="Ressources dont le prix HDV connu est au plus le prix max par unité">
+          <input type="checkbox" checked={onlyOk} onChange={(e) => { setOnlyOk(e.target.checked); localStorage.setItem('nourriture:rentables', e.target.checked ? '1' : ''); }} />Rentables uniquement</label>
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={tiny} onChange={(e) => setTiny(e.target.checked)} />Prix max sous 1 kama</label>
+        {hidden.size > 0 && <label className="flex items-center gap-1.5" title="Ressources que tu as cachées parce qu'elles ne seront jamais rentables">
+          <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />Voir les cachées ({hidden.size})</label>}
         {absent > 0 && <label className="flex items-center gap-1.5" title="Ressources du tableau Jeuxonline (2018) introuvables dans DofusDB : renommées ou retirées du jeu">
           <input type="checkbox" checked={missing} onChange={(e) => setMissing(e.target.checked)} />Absentes de DofusDB ({absent})</label>}
         <span className="label ml-auto">{fmt(rows.length)} ressources</span>
@@ -100,15 +112,15 @@ export function Pets() {
               </thead>
               <tbody className="divide-y divide-line-soft">
                 {rows.slice(0, limit).map((f) => {
-                  const fav = favs.has(f.name);
+                  const off = hidden.has(f.name);
                   const hdv = f.item ? d!.prices[f.item.id]?.price ?? null : null;
                   const ok = hdv != null ? hdv <= f.price.max : null;
                   const n = unitsTo100(f.xp);
                   return (
                     <tr key={f.name} className="hover:bg-hud/[0.03]">
                       <Td className="pl-4">
-                        <button type="button" onClick={() => toggleFav(f.name)} title={fav ? 'Retirer des favoris' : 'Mettre en favori (en haut de la liste)'}
-                          className={cx('transition', fav ? 'text-gold' : 'text-faint hover:text-gold')}><Star size={14} fill={fav ? 'currentColor' : 'none'} /></button>
+                        <button type="button" onClick={() => toggleHidden(f.name)} title={off ? 'Réafficher cette ressource' : 'Cacher cette ressource (jamais rentable)'}
+                          className="text-faint transition hover:text-hud">{off ? <Eye size={14} /> : <EyeOff size={14} />}</button>
                       </Td>
                       <Td className="!text-left">
                         <span className="flex items-center gap-2 font-sans">

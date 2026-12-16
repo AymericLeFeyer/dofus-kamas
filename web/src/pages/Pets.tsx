@@ -2,7 +2,7 @@
 // comparé à la Croquette enrichie (et au budget maximum qu'on se fixe).
 import { useMemo, useState } from 'react';
 import { Eye, EyeOff, RefreshCw, Search } from 'lucide-react';
-import { PageHeader, Panel, Empty, Notice, cx, fmt } from 'vibe-design';
+import { PageHeader, Panel, Empty, Notice, Segmented, cx, fmt } from 'vibe-design';
 import { useAction, useMeta, usePets, useSaveSettings } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { CROQUETTE_XP, PET_XP_100, maxUnitPrice, unitsTo100 } from '@shared/pets.ts';
@@ -29,6 +29,7 @@ export function Pets() {
   const [limit, setLimit] = useState(PAGE);
   // tout afficher : sans pagination ni filtre « prix max sous 1 kama », pour relire tous les prix d'un coup
   const [everything, setEverything] = useState(false);
+  const [sort, setSort] = useState<'niveau' | 'cout'>(() => (localStorage.getItem('nourriture:tri') === 'cout' ? 'cout' : 'niveau'));
   const s = meta.data?.settings; const d = pets.data;
   const hidden = useMemo(() => new Set(s?.petHidden ?? []), [s?.petHidden]);
 
@@ -44,9 +45,11 @@ export function Pets() {
         if (onlyOk && !(hdv != null && hdv <= f.price.max)) return false;
         return !!f.item && (tiny || everything || f.price.max >= 1 || onlyOk) && (!nq || norm(f.name).includes(nq));
       })
-      // niveau décroissant, puis XP
-      .sort((a, b) => (b.item?.level ?? -1) - (a.item?.level ?? -1) || b.xp - a.xp || a.name.localeCompare(b.name, 'fr'));
-  }, [d, s, q, tiny, everything, hidden, onlyOk, showHidden]);
+      .map((f) => { const hdv = f.item ? d.prices[f.item.id]?.price ?? null : null; return { ...f, cost100: hdv != null ? unitsTo100(f.xp) * hdv : null }; })
+      // niveau décroissant, puis XP ; ou coût du niveau 100 croissant (prix HDV inconnu en dernier)
+      .sort((a, b) => (sort === 'cout' ? (a.cost100 ?? Infinity) - (b.cost100 ?? Infinity) : 0)
+        || (b.item?.level ?? -1) - (a.item?.level ?? -1) || b.xp - a.xp || a.name.localeCompare(b.name, 'fr'));
+  }, [d, s, q, tiny, everything, hidden, onlyOk, showHidden, sort]);
   const shown = everything ? rows : rows.slice(0, limit);
   // trop chères : prix HDV connu à plus de 3 fois le prix max par unité (toutes, pas seulement celles affichées)
   const pricey = useMemo(() => (d && s ? d.foods.filter((f) => {
@@ -92,6 +95,8 @@ export function Pets() {
       {state?.running && !d?.foods.length && <Notice>Chargement de l’XP des ressources ({state.sourceName}) et rapprochement avec les objets du jeu…</Notice>}
 
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
+        <Segmented label="Trier par" size="md" value={sort} onChange={(v) => { setSort(v); localStorage.setItem('nourriture:tri', v); }}
+          options={[{ value: 'niveau', label: 'Niveau' }, { value: 'cout', label: 'Coût du niv. 100' }]} />
         <label className="flex items-center gap-1.5" title="Ressources dont le prix HDV connu est au plus le prix max par unité">
           <input type="checkbox" checked={onlyOk} onChange={(e) => { setOnlyOk(e.target.checked); localStorage.setItem('nourriture:rentables', e.target.checked ? '1' : ''); }} />Rentables uniquement</label>
         <label className="flex items-center gap-1.5" title="Toutes les ressources, sans pagination (y compris prix max sous 1 kama) : pour relire tous les prix Huzounet d'un coup">

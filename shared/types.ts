@@ -17,6 +17,8 @@ export interface Settings {
   hidden: number[];
   /** Taxe de l'HDV à la vente, de 0 à 1. */
   hdvTax: number;
+  /** Serveur de l'HDV communautaire Huzounet (id de serveur Dofus). */
+  huzServer: number;
   /** Familiers : prix d'une Croquette enrichie sur ton serveur. */
   petCroquette: number;
   /** Familiers : budget maximum pour monter un familier du niveau 1 au niveau 100 (null : pas de plafond). */
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   server: '',
   hidden: [],
   hdvTax: 0.02,
+  huzServer: 292,
   petCroquette: 20000,
   petBudget: null,
   petFavorites: [],
@@ -76,7 +79,13 @@ export interface Monster {
 
 export interface Item { id: number; name: string; img: string; level: number; typeName: string }
 
-export interface Price { itemId: number; price: number | null; sales30: number | null; at: string }
+export interface Price {
+  itemId: number; price: number | null; sales30: number | null; at: string;
+  /** 'huzounet' : prix lu sur son HDV communautaire (null : saisi à la main). */
+  source?: string | null;
+  /** Date de l'observation chez Huzounet. */
+  observedAt?: string | null;
+}
 
 export interface Session {
   id: number;
@@ -127,7 +136,7 @@ export interface Meta {
   live: Live | null;
 }
 
-export interface PriceRow extends Item { price: number | null; sales30: number | null; at: string | null; history: { price: number | null; sales30: number | null; at: string }[]; zones: string[] }
+export interface PriceRow extends Item { price: number | null; sales30: number | null; at: string | null; source: string | null; observedAt: string | null; history: { price: number | null; sales30: number | null; at: string }[]; zones: string[] }
 
 // --- équipements : brisage et craft + FM + revente ---
 
@@ -194,3 +203,11 @@ export interface PetCandidate {
 }
 
 export interface PetCandidates { candidates: PetCandidate[]; items: Record<number, Item>; prices: Record<number, Price> }
+
+/** Serveurs de l'HDV communautaire Huzounet. */
+export const HUZ_SERVERS: Record<number, string> = {
+  351: 'Brial', 353: 'Dakal', 295: 'Draconiros', 294: 'Hell Mina', 291: 'Imagiro', 355: 'Kourial',
+  354: 'Mikhal', 50: 'Ombre', 292: 'Orukam', 350: 'Rafal', 352: 'Salar', 290: 'Tal Kasha', 293: 'Tylezia',
+};
+
+export interface HuzResult { updated: number; missing: number; stale: number }

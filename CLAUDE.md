@@ -26,6 +26,11 @@ Ex-« Dofus Farm » : le dossier local, le volume Docker `dofus-farm-data` et le
 - Relu au plus une fois par jour (cache dans `settings.doob`), 10 min entre deux tentatives après une erreur. Rapprochement : nom + région, sinon nom contenu dans la région.
 - Usage perso uniquement (ses CGU interdisent la réutilisation de ses mesures) : on ne garde que le chiffre, attribué à Doob, jamais republié.
 
+## Huzounet (huzounet.fr/market)
+- HDV communautaire (prix relevés par ses joueurs) : `GET /api/market/prices?server=<id>&items=<ids,…>` (ids DofusDB, 50 max par appel), prix unitaire = `numerator / denominator`, date `receivedAt`, `stale` si ancien — `server/huzounet.ts`.
+- Lu seulement au clic (bouton ↻ par ligne de prix, bouton « Prix Huzounet » par page) via `POST /api/prices/huzounet` : relevé du jour avec `source='huzounet'` et `observed_at`. Serveur dans les Réglages (`huzServer`, 292 = Orukam).
+- Usage perso uniquement (ses mentions interdisent la réutilisation) : jamais republié.
+
 ## Équipements
 - Recettes : `GET /recipes?resultId=` de DofusDB (`ingredientIds` + `quantities`), en cache dans `recipes` (`loadRecipe`). Recherche limitée aux super-types d'équipement (amulette 1, arme 2, anneau 3, ceinture 4, bottes 5, bouclier 7, chapeau 10, cape 11).
 - Brisage : pas de formule officielle ; on note le coefficient du briseur et la valeur des runes, supposée proportionnelle au coefficient → valeur à 100 % et coefficient seuil (`evalGear`). Taxe HDV dans les Réglages (`hdvTax`, 2 % par défaut).
@@ -36,7 +41,7 @@ Ex-« Dofus Farm » : le dossier local, le volume Docker `dofus-farm-data` et le
 - Croquette enrichie = 500 XP (effet 2820 de DofusDB), niveau 1 → 100 = 196 159 XP (`shared/pets.ts`). Prix max d'une ressource = XP × min(prix croquette / 500, budget / 196 159).
 - Réglages : `petCroquette`, `petBudget` (null = sans plafond), `petFavorites` (par nom).
 - Section Familiers (`/familiers/*`) : **Nourriture** (`pages/Pets.tsx`) et **Candidats** (`pages/PetCandidates.tsx`, table `pet_candidates`). Essences de gardien de donjon écartées (retirées du jeu, encore dans DofusDB).
-- Candidats : prix niv. 1 et 100 saisis, obtention = ressource × quantité au prix HDV ou coût saisi (DofusDB ne donne pas l'obtention des familiers : pas de recette, 2 succès seulement), succès en note. « Obtenu » coché → acquisition = obtention (une seule fois par compte) au lieu de l'achat niv. 1. Nourriture = XP la moins chère (croquette ou ressource avec prix HDV) × 196 159 (`cheapestXp`, `evalCandidate`).
+- Candidats : prix niv. 1 et 100 saisis, obtention = ressource × quantité au prix HDV ou coût saisi, succès en note. Succès, quêtes et monstres qui donnent le familier (`achievementsThatReward`, `questsThatReward`, `dropMonsterIds` de sa fiche DofusDB) sont lus par le serveur à l'ajout, ou au premier affichage pour les anciens, et gardés dans `pet_candidates.sources` (`loadPetSources`) ; la ressource à échanger reste saisie. « Obtenu » coché → acquisition = obtention (une seule fois par compte) au lieu de l'achat niv. 1. Nourriture = XP la moins chère (croquette ou ressource avec prix HDV) × 196 159 (`cheapestXp`, `evalCandidate`).
 
 ## Points d'attention
 - `PUT /api/sessions/:id` est partiel : aucun défaut zod (sinon les champs absents sont écrasés). Les drops se modifient un par un (`PUT /api/sessions/:id/drops/:item`).

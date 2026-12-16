@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { CROQUETTE_XP, PET_XP_100, maxUnitPrice, unitsTo100 } from '@shared/pets.ts';
 import { useSavePrice } from '@/components/Gear';
 import { ItemIcon, NumInput, Th, Td } from '@/components/ui';
+import { HuzAllButton, HuzButton, priceOrigin } from '@/components/Huz';
 import { dateTimeFr, kamas } from '@/lib/format';
 
 const PAGE = 150;
@@ -47,12 +48,13 @@ export function Pets() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Nourriture" right={
+      <PageHeader title="Nourriture" right={<>
+        <HuzAllButton ids={rows.slice(0, limit).flatMap((f) => (f.item ? [f.item.id] : []))} label="Prix Huzounet des lignes affichées" />
         <label className="relative">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
           <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} placeholder="Chercher une ressource…" className="!w-64 !py-1.5 !pl-8 text-sm" />
         </label>
-      } />
+      </>} />
 
       <Panel>
         <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
@@ -121,8 +123,8 @@ export function Pets() {
                       <Td>{fmt(f.xp, f.xp < 1 ? 3 : 2)}</Td>
                       <Td className="text-muted">{Number.isFinite(n) ? fmt(n) : '—'}</Td>
                       <Td className="font-semibold text-hud" title={`Croquette : ${unit(f.price.byCroquette)}${f.price.byBudget != null ? ` · budget : ${unit(f.price.byBudget)}` : ''}`}>{unit(f.price.max)}</Td>
-                      <Td className="w-28">{f.item
-                        ? <NumInput value={hdv} placeholder="—" className={cx(ok === true && '!border-good/60', ok === false && '!border-bad/50')} onCommit={(v) => savePrice(f.item!.id, { price: v })} />
+                      <Td className="w-32">{f.item
+                        ? <span className="flex items-center gap-0.5"><NumInput value={hdv} placeholder="—" title={priceOrigin(d!.prices[f.item.id])} className={cx(ok === true && '!border-good/60', ok === false && '!border-bad/50')} onCommit={(v) => savePrice(f.item!.id, { price: v })} /><HuzButton itemId={f.item.id} price={d!.prices[f.item.id]} /></span>
                         : <span className="text-faint">—</span>}</Td>
                       <Td className={cx('pr-4', ok === true ? 'text-good' : ok === false ? 'text-bad' : 'text-faint')}>{hdv != null && Number.isFinite(n) ? kamas(hdv * n) : '—'}</Td>
                     </tr>

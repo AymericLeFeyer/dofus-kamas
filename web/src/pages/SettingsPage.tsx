@@ -6,6 +6,7 @@ import { PageHeader, Panel, Segmented, ThemePicker, cx, fmt } from 'vibe-design'
 import { useAction, useMeta, useSaveSettings } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { multiplier, teamTotal } from '@shared/farm.ts';
+import { HUZ_SERVERS } from '@shared/types.ts';
 import { NumInput } from '@/components/ui';
 import { dateTimeFr } from '@/lib/format';
 
@@ -73,6 +74,12 @@ export function SettingsPage() {
             <div className="space-y-1.5">
               <div className="label">Serveur</div>
               <input defaultValue={s.server} placeholder="ex. Brial" className="!py-1 text-[13px]" maxLength={40} onBlur={(e) => e.target.value !== s.server && save.mutate({ server: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <div className="label">Serveur Huzounet</div>
+              <select value={s.huzServer} className="!py-1 text-[13px]" title="HDV communautaire Huzounet lu par les boutons de prix" onChange={(e) => save.mutate({ huzServer: Number(e.target.value) })}>
+                {Object.entries(HUZ_SERVERS).sort((a, b) => a[1].localeCompare(b[1], 'fr')).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
             </div>
             <div className="space-y-1.5"><div className="label">Thème</div><ThemePicker /></div>
           </div>

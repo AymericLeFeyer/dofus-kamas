@@ -11,6 +11,7 @@ import type { DropKind, Item, Session } from '@shared/types.ts';
 import { NumInput, ItemIcon, Th, Td, Dual } from '@/components/ui';
 import { SessionHistory } from '@/components/History';
 import { SessionModal } from '@/components/SessionModal';
+import { HuzAllButton, HuzButton, priceOrigin } from '@/components/Huz';
 import { basePct, dateTimeFr, daysSince, kamas, rate } from '@/lib/format';
 
 type Sel = 'all' | number;
@@ -136,6 +137,7 @@ export function Zone() {
             <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />Afficher les masquées ({hiddenCount})
           </label>
         )}
+        <HuzAllButton ids={shown.map((i) => i.id)} label="Prix" />
         {session && <AddItem onAdd={(i) => setExtra((x) => (x.some((y) => y.id === i.id) ? x : [...x, i]))} />}
       </div>} className="!px-0 [&>header]:px-4">
         {!shown.length ? <Empty>{items.length ? 'Toutes les ressources sont masquées.' : 'Aucun drop connu pour cette zone.'}</Empty> : (
@@ -165,7 +167,7 @@ export function Zone() {
                   const pp = base != null ? ppFor100(base, settings.formula) : null;
                   const distinct = [...new Set([...r].sort((a, b) => a - b).map(basePct))];
                   const qty = session ? session.drops[it.id] ?? null : e?.qty ?? 0;
-                  const stale = p && daysSince(p.at) > 14;
+                  const stale = p && daysSince(p.observedAt ?? p.at) > 14;
                   const info = d.info[it.id];
                   const KindIcon = info ? KIND_ICON[info.kind] : null;
                   const isHidden = hidden.has(it.id);
@@ -193,7 +195,7 @@ export function Zone() {
                         ? <NumInput value={qty} placeholder="0" onCommit={(v) => saveDrop(it.id, Math.round(v ?? 0))} />
                         : fmt(qty)}</Td>
                       <Td className="text-sim">{e ? fmt(e.qtySim, 1) : '—'}</Td>
-                      <Td className="w-28"><NumInput value={p?.price} placeholder="—" onCommit={(v) => savePrice(it.id, { price: v })} title={p ? `Relevé le ${dateTimeFr(p.at)}` : undefined} className={cx(stale && '!border-warn/50')} /></Td>
+                      <Td className="w-32"><span className="flex items-center gap-0.5"><NumInput value={p?.price} placeholder="—" onCommit={(v) => savePrice(it.id, { price: v })} title={priceOrigin(p)} className={cx(stale && '!border-warn/50')} /><HuzButton itemId={it.id} price={p} /></span></Td>
                       <Td><Dual show a={e && e.price != null ? kamas(e.value) : '—'} b={e && e.price != null ? kamas(e.valueSim) : '—'} /></Td>
                       <Td className="w-28"><NumInput value={p?.sales30} placeholder="—" onCommit={(v) => savePrice(it.id, { sales30: v == null ? null : Math.round(v) })} /></Td>
                       <Td><Dual show a={e && e.price != null ? kamas(e.perFight * e.price) : '—'} b={e && e.price != null ? kamas(e.perFightSim * e.price) : '—'} /></Td>

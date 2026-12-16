@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { useRefresh } from '@/lib/queries';
 import { dateFr, dateTimeFr, kamas } from '@/lib/format';
 import { ItemIcon, NumInput, Th, Td } from './ui';
+import { HuzAllButton, HuzButton, priceOrigin } from './Huz';
 
 export const evalAll = (d: GearData, s: Settings): Map<number, GearEval> =>
   new Map(d.gear.map((g) => [g.itemId, evalGear(g, d.prices, d.breaks, { tax: s.hdvTax, marketShare: s.marketShare })]));
@@ -103,6 +104,7 @@ export function GearDetail({ g, d, e, onClose }: { g: Gear; d: GearData; e: Gear
 
   return (
     <Panel title={item?.name ?? 'Équipement'} right={<div className="flex items-center gap-1.5">
+      <HuzAllButton ids={[g.itemId, ...(g.ingredients ?? []).map((i) => i.itemId)]} label="Prix" />
       <button type="button" className="btn btn-primary !py-1" onClick={() => setBreaking(true)}><Plus size={13} />Noter un brisage</button>
       <button type="button" className="btn !px-2 !py-1" onClick={reload} title="Recharger la recette depuis DofusDB"><RefreshCw size={13} /></button>
       <button type="button" className="btn !px-2 !py-1 text-bad hover:!text-bad" onClick={remove} title="Ne plus suivre"><Trash2 size={13} /></button>
@@ -111,7 +113,7 @@ export function GearDetail({ g, d, e, onClose }: { g: Gear; d: GearData; e: Gear
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="space-y-3">
           <div className="flex flex-wrap items-end gap-3">
-            <Field label="Prix HDV (achat)"><NumInput value={e.buy} placeholder="—" className="!w-28" onCommit={(v) => savePrice(g.itemId, { price: v })} /></Field>
+            <Field label="Prix HDV (achat)"><span className="flex items-center gap-0.5"><NumInput value={e.buy} placeholder="—" className="!w-28" title={priceOrigin(d.prices[g.itemId])} onCommit={(v) => savePrice(g.itemId, { price: v })} /><HuzButton itemId={g.itemId} price={d.prices[g.itemId]} /></span></Field>
             <Field label="Ventes 30 j"><NumInput value={e.sales30} placeholder="—" className="!w-24" onCommit={(v) => savePrice(g.itemId, { sales30: v == null ? null : Math.round(v) })} /></Field>
             <Field label="Coût du craft forcé"><NumInput value={g.craftManual} placeholder={craft.cost != null ? `calculé : ${kamas(craft.cost)}` : 'à saisir'} className="!w-36" onCommit={(v) => saveGear(g.itemId, { craftManual: v == null ? null : Math.round(v) })} title="Vide : coût calculé avec les prix HDV des ressources. Rempli : ta valeur remplace le calcul (ressources en stock, prix manquant…)" /></Field>
           </div>
@@ -127,7 +129,7 @@ export function GearDetail({ g, d, e, onClose }: { g: Gear; d: GearData; e: Gear
                       <tr key={i.itemId}>
                         <Td className="!text-left"><span className="flex items-center gap-2 font-sans"><ItemIcon src={it?.img ?? ''} size={22} /><span className="truncate">{it?.name ?? i.itemId}</span></span></Td>
                         <Td>{i.qty}</Td>
-                        <Td className="w-28"><NumInput value={p?.price} placeholder="—" onCommit={(v) => savePrice(i.itemId, { price: v })} title={p ? `Relevé le ${dateTimeFr(p.at)}` : undefined} /></Td>
+                        <Td className="w-32"><span className="flex items-center gap-0.5"><NumInput value={p?.price} placeholder="—" onCommit={(v) => savePrice(i.itemId, { price: v })} title={priceOrigin(p)} /><HuzButton itemId={i.itemId} price={p} /></span></Td>
                         <Td>{p?.price != null ? kamas(p.price * i.qty) : <span className="text-warn">?</span>}</Td>
                       </tr>
                     );

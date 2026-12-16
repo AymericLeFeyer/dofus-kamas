@@ -54,6 +54,8 @@ const MIGRATIONS = [
      obtain_item INTEGER, obtain_qty INTEGER NOT NULL DEFAULT 100, obtain_manual INTEGER, use_obtain INTEGER NOT NULL DEFAULT 0,
      note TEXT NOT NULL DEFAULT ''
    );`,
+  // prix lus sur l'HDV communautaire de Huzounet : source et date de l'observation
+  `ALTER TABLE prices ADD COLUMN source TEXT; ALTER TABLE prices ADD COLUMN observed_at TEXT;`,
 ];
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;

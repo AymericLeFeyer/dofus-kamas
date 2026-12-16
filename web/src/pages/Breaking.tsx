@@ -7,6 +7,7 @@ import { useGear, useMeta } from '@/lib/queries';
 import type { GearEval, Verdict } from '@shared/gear.ts';
 import { BreakModal, CraftCell, GearDetail, GearName, GearSearch, evalAll } from '@/components/Gear';
 import { NumInput, Th, Td } from '@/components/ui';
+import { HuzAllButton } from '@/components/Huz';
 import { dateFr, kamas } from '@/lib/format';
 
 const VERDICT: Record<Verdict, { label: string; cls: string; tip: string }> = {
@@ -57,6 +58,7 @@ export function Breaking() {
     <div className="space-y-4">
       <PageHeader title="Brisage" right={<>
         <Segmented label="Trier par" size="md" value={sort} onChange={(v) => { setSort(v); localStorage.setItem('brisage:sort', v); }} options={SORTS} />
+        <HuzAllButton ids={d.gear.flatMap((g) => [g.itemId, ...(g.ingredients ?? []).map((i) => i.itemId)])} />
         <GearSearch onAdded={setOpen} />
       </>} />
       {!d.gear.length ? <Empty>Ajoute un équipement avec la recherche en haut à droite : sa recette vient de DofusDB.</Empty> : (

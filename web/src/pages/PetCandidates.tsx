@@ -6,10 +6,11 @@ import { PageHeader, Panel, Empty, Segmented, cx, fmt } from 'vibe-design';
 import { useMeta, usePetCandidates, usePets, useRefresh } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { PET_XP_100, cheapestXp, evalCandidate, type CandidateEval } from '@shared/pets.ts';
-import type { Item, PetCandidate } from '@shared/types.ts';
+import type { Item, PetCandidate, Price } from '@shared/types.ts';
 import { useSavePrice } from '@/components/Gear';
 import { ItemIcon, NumInput, Th, Td } from '@/components/ui';
 import { kamas } from '@/lib/format';
+import { HuzAllButton, HuzButton, priceOrigin } from '@/components/Huz';
 
 type Sort = 'gain' | 'marge' | 'nom';
 const signed = (v: number | null) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${kamas(v)}`);
@@ -50,6 +51,7 @@ export function PetCandidatesPage() {
       <PageHeader title="Candidats" right={<>
         <Segmented label="Trier par" size="md" value={sort} onChange={(v) => { setSort(v); localStorage.setItem('candidats:sort', v); }}
           options={[{ value: 'gain', label: 'Gain' }, { value: 'marge', label: 'Marge %' }, { value: 'nom', label: 'Nom' }]} />
+        <HuzAllButton ids={d.candidates.flatMap((c) => (c.obtainItem != null ? [c.obtainItem] : []))} label="Prix des ressources" />
         <PetSearch onAdded={() => refresh()} />
       </>} />
 
@@ -148,7 +150,7 @@ function PetSearch({ onAdded }: { onAdded: () => void }) {
 
 /** Obtention : la ressource à échanger et sa quantité (prix HDV de la ressource), ou un coût saisi ; succès en note. */
 function ObtainModal({ c, items, prices, onSave, onClose }: {
-  c: PetCandidate; items: Record<number, Item>; prices: Record<number, { price: number | null }>; onSave: (p: Partial<PetCandidate>) => void; onClose: () => void;
+  c: PetCandidate; items: Record<number, Item>; prices: Record<number, Price>; onSave: (p: Partial<PetCandidate>) => void; onClose: () => void;
 }) {
   const savePrice = useSavePrice();
   const [q, setQ] = useState('');
@@ -197,7 +199,8 @@ function ObtainModal({ c, items, prices, onSave, onClose }: {
           <div className="grid grid-cols-3 gap-3">
             <label className="flex flex-col gap-1"><span className="label">Quantité</span><NumInput value={c.obtainQty} min={1} onCommit={(v) => v && onSave({ obtainQty: Math.round(v) })} /></label>
             <label className="flex flex-col gap-1"><span className="label">Prix HDV unité</span>
-              <NumInput value={rp} placeholder="—" disabled={c.obtainItem == null} onCommit={(v) => c.obtainItem != null && savePrice(c.obtainItem, { price: v })} /></label>
+              <span className="flex items-center gap-0.5"><NumInput value={rp} placeholder="—" disabled={c.obtainItem == null} title={priceOrigin(c.obtainItem != null ? prices[c.obtainItem] : null)} onCommit={(v) => c.obtainItem != null && savePrice(c.obtainItem, { price: v })} />
+                {c.obtainItem != null && <HuzButton itemId={c.obtainItem} price={prices[c.obtainItem]} />}</span></label>
             <label className="flex flex-col gap-1"><span className="label">Ou coût saisi</span>
               <NumInput value={c.obtainManual} placeholder={rp != null ? kamas(rp * c.obtainQty) : '—'} onCommit={(v) => onSave({ obtainManual: v == null ? null : Math.round(v) })} /></label>
           </div>
@@ -209,3 +212,4 @@ function ObtainModal({ c, items, prices, onSave, onClose }: {
     </div>
   );
 }
+

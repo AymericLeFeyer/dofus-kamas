@@ -5,7 +5,8 @@ import { all, get, run, tx, getSetting, setSetting, getSettings } from './db.ts'
 import { syncZones, syncState, loadZone, loadItems, searchItems, searchGear, loadRecipe, searchPets } from './dofusdb.ts';
 import { doobData, refreshDoob } from './doob.ts';
 import { petRows, petState, refreshPets } from './pets.ts';
-import type { Break, Gear, GearData, PetData, PetCandidate, PetCandidates, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, ZoneDetail, ZoneSummary } from '../shared/types.ts';
+import { huzPrices } from './huzounet.ts';
+import type { Break, Gear, GearData, PetData, PetCandidate, PetCandidates, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, HuzResult, ZoneDetail, ZoneSummary } from '../shared/types.ts';
 import { zoneRates } from '../shared/farm.ts';
 import { dropsForZone, eklameFor } from '../shared/drops.ts';
 
@@ -58,9 +59,9 @@ function itemsOf(ids: number[]): Item[] {
 /** Dernier prix connu de chaque objet. */
 function latestPrices(): Record<number, Price> {
   const out: Record<number, Price> = {};
-  for (const p of all(`SELECT p.item_id, p.price, p.sales30, p.at FROM prices p
+  for (const p of all(`SELECT p.item_id, p.price, p.sales30, p.at, p.source, p.observed_at FROM prices p
       JOIN (SELECT item_id, MAX(id) AS id FROM prices GROUP BY item_id) l ON l.id=p.id`)) {
-    out[p.item_id] = { itemId: p.item_id, price: p.price, sales30: p.sales30, at: p.at };
+    out[p.item_id] = { itemId: p.item_id, price: p.price, sales30: p.sales30, at: p.at, source: p.source ?? null, observedAt: p.observed_at ?? null };
   }
   return out;
 }
@@ -212,17 +213,34 @@ const PriceInput = z.object({
 });
 
 /** Un relevé par objet et par jour : une correction le même jour remplace le relevé au lieu d'en ajouter un. */
-route('PUT', '/api/prices/:id', async ({ params, body }) => {
-  const itemId = id(params.id);
-  const p = parse(PriceInput, body);
-  await loadItems([itemId]);
+function savePrice(itemId: number, p: { price?: number | null; sales30?: number | null }, source: string | null = null, observedAt: string | null = null) {
   const today = new Date().toISOString().slice(0, 10);
   const last = get('SELECT * FROM prices WHERE item_id=? ORDER BY id DESC LIMIT 1', itemId);
   const price = p.price !== undefined ? p.price : (last?.price ?? null);
   const sales30 = p.sales30 !== undefined ? p.sales30 : (last?.sales30 ?? null);
-  if (last && String(last.at).slice(0, 10) === today) run('UPDATE prices SET price=?, sales30=?, at=? WHERE id=?', price, sales30, new Date().toISOString(), last.id);
-  else run('INSERT INTO prices(item_id,price,sales30,at) VALUES(?,?,?,?)', itemId, price, sales30, new Date().toISOString());
+  // une saisie des seules ventes 30 j garde la source du prix
+  if (p.price === undefined && last) { source = last.source ?? null; observedAt = last.observed_at ?? null; }
+  if (last && String(last.at).slice(0, 10) === today) run('UPDATE prices SET price=?, sales30=?, at=?, source=?, observed_at=? WHERE id=?', price, sales30, new Date().toISOString(), source, observedAt, last.id);
+  else run('INSERT INTO prices(item_id,price,sales30,at,source,observed_at) VALUES(?,?,?,?,?,?)', itemId, price, sales30, new Date().toISOString(), source, observedAt);
+}
+
+route('PUT', '/api/prices/:id', async ({ params, body }) => {
+  const itemId = id(params.id);
+  const p = parse(PriceInput, body);
+  await loadItems([itemId]);
+  savePrice(itemId, p);
   return { ok: true };
+});
+
+/** Prix lus sur l'HDV communautaire Huzounet (usage perso, au clic) : un relevé du jour par objet trouvé. */
+route('POST', '/api/prices/huzounet', async ({ body }): Promise<HuzResult> => {
+  const { itemIds } = parse(z.object({ itemIds: z.array(z.number().int().positive()).min(1).max(2000) }), body);
+  const ids = [...new Set(itemIds)];
+  const found = await huzPrices(getSettings().huzServer, ids);
+  await loadItems([...found.keys()]);
+  let stale = 0;
+  for (const [itemId, h] of found) { savePrice(itemId, { price: h.price }, 'huzounet', h.at); if (h.stale) stale++; }
+  return { updated: found.size, missing: ids.length - found.size, stale };
 });
 
 route('GET', '/api/prices', (): PriceRow[] => {
@@ -242,6 +260,7 @@ route('GET', '/api/prices', (): PriceRow[] => {
   }
   return itemsOf(ids).map((i) => ({
     ...i, price: latest[i.id]?.price ?? null, sales30: latest[i.id]?.sales30 ?? null, at: latest[i.id]?.at ?? null,
+    source: latest[i.id]?.source ?? null, observedAt: latest[i.id]?.observedAt ?? null,
     history: history.get(i.id) ?? [], zones: [...(zones.get(i.id) ?? [])].sort(),
   })).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
 });
@@ -256,6 +275,7 @@ const SettingsInput = z.object({
   server: z.string().max(40),
   hidden: z.array(z.number().int().positive()).max(5000),
   hdvTax: z.number().min(0).max(0.5),
+  huzServer: z.number().int().positive(),
   petCroquette: z.number().min(0).max(1e9),
   petBudget: z.number().min(0).max(1e12).nullable(),
   petFavorites: z.array(z.string().max(200)).max(1000),

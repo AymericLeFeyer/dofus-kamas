@@ -23,7 +23,6 @@ export function Pets() {
   const savePrice = useSavePrice();
   const reload = useAction(() => api('/api/pets/refresh', 'POST'), 'Tableau d’XP rechargé');
   const [q, setQ] = useState('');
-  const [missing, setMissing] = useState(false);
   const [tiny, setTiny] = useState(false);
   const [onlyOk, setOnlyOk] = useState(() => localStorage.getItem('nourriture:rentables') === '1');
   const [showHidden, setShowHidden] = useState(false);
@@ -43,11 +42,11 @@ export function Pets() {
         const hdv = f.item ? d.prices[f.item.id]?.price ?? null : null;
         // rentable : un prix HDV connu, au plus le prix max par unité
         if (onlyOk && !(hdv != null && hdv <= f.price.max)) return false;
-        return (missing || f.item) && (tiny || everything || f.price.max >= 1 || onlyOk) && (!nq || norm(f.name).includes(nq));
+        return !!f.item && (tiny || everything || f.price.max >= 1 || onlyOk) && (!nq || norm(f.name).includes(nq));
       })
       // niveau décroissant, puis XP
       .sort((a, b) => (b.item?.level ?? -1) - (a.item?.level ?? -1) || b.xp - a.xp || a.name.localeCompare(b.name, 'fr'));
-  }, [d, s, q, missing, tiny, everything, hidden, onlyOk, showHidden]);
+  }, [d, s, q, tiny, everything, hidden, onlyOk, showHidden]);
   const shown = everything ? rows : rows.slice(0, limit);
   // trop chères : prix HDV connu à plus de 3 fois le prix max par unité (toutes, pas seulement celles affichées)
   const pricey = useMemo(() => (d && s ? d.foods.filter((f) => {
@@ -64,7 +63,6 @@ export function Pets() {
   const toggleHidden = (name: string) => save.mutate({ petHidden: hidden.has(name) ? [...hidden].filter((x) => x !== name) : [...hidden, name] });
   const perXp = Math.min(s.petCroquette / CROQUETTE_XP, s.petBudget != null ? s.petBudget / PET_XP_100 : Infinity);
   const croquettes = Math.ceil(PET_XP_100 / CROQUETTE_XP);
-  const absent = d ? d.foods.filter((f) => !f.item).length : 0;
   const state = d?.state;
 
   return (
@@ -91,7 +89,7 @@ export function Pets() {
       </Panel>
 
       {state?.error && <Notice tone="warn">Tableau d’XP : {state.error}</Notice>}
-      {state?.running && !d?.foods.length && <Notice>Chargement du tableau d’XP des ressources (Jeuxonline) et rapprochement avec DofusDB…</Notice>}
+      {state?.running && !d?.foods.length && <Notice>Chargement de l’XP des ressources ({state.sourceName}) et rapprochement avec les objets du jeu…</Notice>}
 
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
         <label className="flex items-center gap-1.5" title="Ressources dont le prix HDV connu est au plus le prix max par unité">
@@ -103,11 +101,9 @@ export function Pets() {
           title="Cache d'un coup les ressources dont le prix HDV connu dépasse 3 fois le prix max par unité"><EyeOff size={12} />Cacher les trop chères ×3 ({pricey.length})</button>}
         {hidden.size > 0 && <label className="flex items-center gap-1.5" title="Ressources que tu as cachées parce qu'elles ne seront jamais rentables">
           <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />Voir les cachées ({hidden.size})</label>}
-        {absent > 0 && <label className="flex items-center gap-1.5" title="Ressources du tableau Jeuxonline (2018) introuvables dans DofusDB : renommées ou retirées du jeu">
-          <input type="checkbox" checked={missing} onChange={(e) => setMissing(e.target.checked)} />Absentes de DofusDB ({absent})</label>}
         <span className="label ml-auto">{fmt(rows.length)} ressources</span>
         <button type="button" className="btn !px-2 !py-1" onClick={() => reload.mutate()} disabled={reload.isPending || state?.running}
-          title={`Recharger le tableau d’XP (Jeuxonline)${state?.at ? ` · lu le ${dateTimeFr(state.at)}` : ''}`}><RefreshCw size={13} className={cx((reload.isPending || state?.running) && 'animate-spin')} /></button>
+          title={`Recharger l’XP des ressources (${state?.sourceName ?? ''})${state?.at ? ` · lu le ${dateTimeFr(state.at)}` : ''}`}><RefreshCw size={13} className={cx((reload.isPending || state?.running) && 'animate-spin')} /></button>
       </div>
 
       {d && !rows.length && !state?.running && <Empty>Aucune ressource pour ces filtres.</Empty>}
@@ -144,7 +140,7 @@ export function Pets() {
                           {f.item ? <ItemIcon src={f.item.img} size={24} /> : <span className="w-6" />}
                           <span className="min-w-0">
                             <span className="block max-w-72 truncate text-text">{f.name}</span>
-                            <span className="block text-[11px] text-faint">{f.item?.typeName ?? 'absente de DofusDB'}</span>
+                            <span className="block text-[11px] text-faint">{f.item?.typeName}</span>
                           </span>
                         </span>
                       </Td>
@@ -167,7 +163,7 @@ export function Pets() {
           )}
         </Panel>
       )}
-      {state?.source && <p className="text-[12px] text-faint">XP des ressources : <a href={state.source} target="_blank" rel="noreferrer" className="underline hover:text-hud">tableau Jeuxonline</a> (relevé de la version 2.48 ; la valeur en jeu peut avoir changé).</p>}
+      {state?.source && <p className="text-[12px] text-faint">XP des ressources : <a href={state.source} target="_blank" rel="noreferrer" className="underline hover:text-hud">{state.sourceName}</a> (seules les ressources retrouvées dans le jeu sont listées).</p>}
     </div>
   );
 }

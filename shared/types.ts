@@ -186,7 +186,7 @@ export interface PetFood { name: string; xp: number; item: Item | null }
 export interface PetData {
   foods: PetFood[];
   prices: Record<number, Price>;
-  state: { at: string | null; error: string | null; running: boolean; source: string };
+  state: { at: string | null; error: string | null; running: boolean; source: string; sourceName: string };
 }
 
 /** Familier candidat à la revente au niveau 100. */

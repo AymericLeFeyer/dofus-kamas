@@ -1,30 +1,32 @@
-// XP des ressources pour les familiers : tableau de Jeuxonline (« Familiers et Montiliers : expérience gagnée par
-// les ressources »), lu une fois puis gardé en base ; chaque nom est rapproché de l'objet DofusDB (niveau, icône).
+// XP des ressources pour les familiers : référentiel xp-familier de Tenmalexis (liste `ALL` de sa page, XP par unité),
+// lu une fois puis gardé en base ; chaque nom est rapproché de l'objet DofusDB (niveau, icône).
+// Usage perso : on ne garde que le chiffre, attribué à sa source, jamais republié.
 import { all, getSetting, run, setSetting, tx } from './db.ts';
 import { itemsByName, itemByLooseName } from './dofusdb.ts';
 
-export const PET_SOURCE = 'https://dofus.jeuxonline.info/article/14655/248-familiers-montiliers-experience-gagnee-ressources';
+export const PET_SOURCE = 'https://tenmalexis.github.io/xp-familier/';
+export const PET_SOURCE_NAME = 'xp-familier (Tenmalexis)';
 
-interface State { at: string | null; error: string | null }
+interface State { at: string | null; error: string | null; source?: string }
 let running: Promise<void> | null = null;
 
-export const petState = () => ({ ...getSetting<State>('petxp', { at: null, error: null }), running: !!running, source: PET_SOURCE });
+const stored = () => getSetting<State>('petxp', { at: null, error: null });
+export const petState = () => ({ at: stored().at, error: stored().error, running: !!running, source: PET_SOURCE, sourceName: PET_SOURCE_NAME });
+/** Le tableau en base vient-il d'une autre source (ancien tableau Jeuxonline) ? Il faut alors le relire. */
+export const petSourceChanged = () => stored().source !== PET_SOURCE;
 
-const decode = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&nbsp;|&#160;/g, ' ').replace(/&#0?39;|&apos;|&rsquo;|&#8217;/g, "'")
-  .replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).trim();
-
-/** Lignes du tableau : nom, provenance, XP pour 1, 10, 100 et 1000 unités ; on garde l'XP de 1000 unités ÷ 1000 (plus précise). */
-export function parsePetTable(html: string): { name: string; xp: number }[] {
+/** Liste `const ALL = [{ "nom": …, "xp": … }]` de la page xp-familier : XP par unité (la Croquette enrichie, à part, est écartée). */
+export function parseXpFamilier(html: string): { name: string; xp: number }[] {
+  const m = /const\s+ALL\s*=\s*(\[[\s\S]*?\]);/.exec(html);
+  if (!m) return [];
+  let list: unknown;
+  try { list = JSON.parse(m[1]!); } catch { return []; }
+  if (!Array.isArray(list)) return [];
   const out = new Map<string, number>();
-  for (const tr of html.match(/<tr[\s\S]*?<\/tr>/g) ?? []) {
-    if (/<th[\s>]/.test(tr)) continue; // ligne d'en-tête
-    const cells = [...tr.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((m) => decode(m[1]!));
-    if (cells.length < 6) continue;
-    const nums = cells.slice(-4).map((c) => c.replace(/\s/g, ''));
-    if (!nums.every((n) => /^\d+$/.test(n)) || cells[1] === 'Achat') continue;
-    const last = nums[3]!;
-    const name = cells[0]!;
-    if (name && !out.has(name)) out.set(name, Number(last) / 1000);
+  for (const x of list as { nom?: unknown; xp?: unknown }[]) {
+    const name = typeof x?.nom === 'string' ? x.nom.trim() : '';
+    const xp = typeof x?.xp === 'number' ? x.xp : NaN;
+    if (name && Number.isFinite(xp) && xp > 0 && name !== 'Croquette enrichie' && !out.has(name)) out.set(name, xp);
   }
   return [...out].map(([name, xp]) => ({ name, xp }));
 }
@@ -32,10 +34,10 @@ export function parsePetTable(html: string): { name: string; xp: number }[] {
 export function refreshPets(): Promise<void> {
   running ??= (async () => {
     try {
-      const r = await fetch(PET_SOURCE, { headers: { 'user-agent': 'Mozilla/5.0 (dofus-kamas, outil perso)' }, signal: AbortSignal.timeout(30_000) });
-      if (!r.ok) throw new Error(`Jeuxonline : HTTP ${r.status}`);
-      const rows = parsePetTable(await r.text());
-      if (rows.length < 100) throw new Error('Tableau Jeuxonline introuvable (la page a peut-être changé)');
+      const r = await fetch(PET_SOURCE, { headers: { 'user-agent': 'dofus-kamas (outil perso)' }, signal: AbortSignal.timeout(30_000) });
+      if (!r.ok) throw new Error(`${PET_SOURCE_NAME} : HTTP ${r.status}`);
+      const rows = parseXpFamilier(await r.text());
+      if (rows.length < 100) throw new Error(`Liste d'XP introuvable sur ${PET_SOURCE_NAME} (la page a peut-être changé)`);
       const ids = await itemsByName(rows.map((x) => x.name));
       // deuxième passe, sans tenir compte des accents ni de la casse (« Etain » → « Étain »), quelques requêtes à la fois
       const missing = rows.filter((x) => !ids.has(x.name));
@@ -46,9 +48,9 @@ export function refreshPets(): Promise<void> {
         run('DELETE FROM pet_xp');
         for (const x of rows) run('INSERT INTO pet_xp(name, item_id, xp) VALUES(?,?,?)', x.name, ids.get(x.name) ?? null, x.xp);
       });
-      setSetting('petxp', { at: new Date().toISOString(), error: null });
+      setSetting('petxp', { at: new Date().toISOString(), error: null, source: PET_SOURCE });
     } catch (e) {
-      setSetting('petxp', { ...getSetting<State>('petxp', { at: null, error: null }), error: (e as Error).message });
+      setSetting('petxp', { ...stored(), error: (e as Error).message });
     } finally {
       running = null;
     }

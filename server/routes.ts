@@ -4,7 +4,7 @@ import { route, parse, bad, notFound } from './http.ts';
 import { all, get, run, tx, getSetting, setSetting, getSettings } from './db.ts';
 import { syncZones, syncState, loadZone, loadItems, searchItems, searchGear, loadRecipe, searchPets, loadPetSources } from './dofusdb.ts';
 import { doobData, refreshDoob } from './doob.ts';
-import { petRows, petState, refreshPets } from './pets.ts';
+import { petRows, petState, petSourceChanged, refreshPets } from './pets.ts';
 import { huzPrices, huzExchange, exchangeNote, huzCategories } from './huzounet.ts';
 import { categoryOf } from '../shared/hdv.ts';
 import type { Break, Gear, GearData, PetData, PetCandidate, PetCandidates, PetSource, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, HuzResult, Character, Characters, Listing, Listings, ListingItem, ZoneDetail, ZoneSummary } from '../shared/types.ts';
@@ -446,16 +446,18 @@ route('DELETE', '/api/breaks/:id', ({ params }) => { run('DELETE FROM breaks WHE
 
 // --- familiers ---
 
+let petTried = false;
 /** XP des ressources pour les familiers ; le tableau est lu à la première ouverture (puis à la demande). */
 route('GET', '/api/pets', (): PetData => {
   const rows = petRows();
-  if (!rows.length && !petState().running && !petState().error) refreshPets().catch(() => {});
+  // premier chargement, ou tableau d'une ancienne source : relu en arrière-plan (une fois par démarrage si ça échoue)
+  if ((!rows.length || petSourceChanged()) && !petState().running && !petTried) { petTried = true; refreshPets().catch(() => {}); }
   const items: Record<number, Item> = {};
   for (const i of itemsOf(rows.map((r) => r.item_id).filter((x): x is number => x != null))) items[i.id] = i;
   return {
-    // les essences de gardien de donjon ont disparu du jeu
-    foods: rows.map((r) => ({ name: r.name, xp: r.xp, item: r.item_id != null ? items[r.item_id] ?? null : null }))
-      .filter((f) => !/^Essence de gardien/i.test(f.item?.typeName ?? '') && !/^Essence d(e |u |es |'|’)/i.test(f.item ? '' : f.name)),
+    // seulement les ressources retrouvées dans le jeu (DofusDB) ; les essences de gardien de donjon ont disparu du jeu
+    foods: rows.flatMap((r) => { const item = r.item_id != null ? items[r.item_id] : undefined; return item ? [{ name: r.name, xp: r.xp, item }] : []; })
+      .filter((f) => !/^Essence de gardien/i.test(f.item.typeName)),
     prices: latestPrices(), state: petState(),
   };
 });

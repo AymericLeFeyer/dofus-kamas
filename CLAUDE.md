@@ -2,6 +2,7 @@
 
 Outil perso pour gagner des kamas sur Dofus, en sections :
 - **Farm** : kamas/heure par sous-zone, team de 8 persos, estimations projetées sur la prospection actuelle (`currentTeam`).
+- **Familiers** : Nourriture (prix max rentable des ressources), Candidats (revente niveau 100).
 - **Équipements** : Brisage (`shared/gear.ts`, `pages/Breaking.tsx`, `components/Gear.tsx`). Craft FM Revente (`pages/CraftFm.tsx`, champs `fmCost`/`fmPrice`) est retiré du menu et des routes le temps que l'utilisateur revoie son fonctionnement.
 - **Divers** : prix HDV datés, partagés par tout (table `prices`).
 
@@ -34,6 +35,8 @@ Ex-« Dofus Farm » : le dossier local, le volume Docker `dofus-farm-data` et le
 - XP par ressource : tableau Jeuxonline « [2.48] Familiers et Montiliers : expérience gagnée par les ressources » (XP pour 1000 unités ÷ 1000), lu à la première ouverture puis gardé dans `pet_xp` (`server/pets.ts`) ; noms rapprochés de DofusDB par lots (`itemsByName`) puis sans accents (`itemByLooseName`). ~440 noms de 2018 n'existent plus.
 - Croquette enrichie = 500 XP (effet 2820 de DofusDB), niveau 1 → 100 = 196 159 XP (`shared/pets.ts`). Prix max d'une ressource = XP × min(prix croquette / 500, budget / 196 159).
 - Réglages : `petCroquette`, `petBudget` (null = sans plafond), `petFavorites` (par nom).
+- Section Familiers (`/familiers/*`) : **Nourriture** (`pages/Pets.tsx`) et **Candidats** (`pages/PetCandidates.tsx`, table `pet_candidates`). Essences de gardien de donjon écartées (retirées du jeu, encore dans DofusDB).
+- Candidats : prix niv. 1 et 100 saisis, obtention = ressource × quantité au prix HDV ou coût saisi (DofusDB ne donne pas l'obtention des familiers : pas de recette, 2 succès seulement), succès en note. « Obtenu » coché → acquisition = obtention (une seule fois par compte) au lieu de l'achat niv. 1. Nourriture = XP la moins chère (croquette ou ressource avec prix HDV) × 196 159 (`cheapestXp`, `evalCandidate`).
 
 ## Points d'attention
 - `PUT /api/sessions/:id` est partiel : aucun défaut zod (sinon les champs absents sont écrasés). Les drops se modifient un par un (`PUT /api/sessions/:id/drops/:item`).

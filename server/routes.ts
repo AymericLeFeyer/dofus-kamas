@@ -2,10 +2,10 @@
 import { z } from 'zod';
 import { route, parse, bad, notFound } from './http.ts';
 import { all, get, run, tx, getSetting, setSetting, getSettings } from './db.ts';
-import { syncZones, syncState, loadZone, loadItems, searchItems, searchGear, loadRecipe } from './dofusdb.ts';
+import { syncZones, syncState, loadZone, loadItems, searchItems, searchGear, loadRecipe, searchPets } from './dofusdb.ts';
 import { doobData, refreshDoob } from './doob.ts';
 import { petRows, petState, refreshPets } from './pets.ts';
-import type { Break, Gear, GearData, PetData, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, ZoneDetail, ZoneSummary } from '../shared/types.ts';
+import type { Break, Gear, GearData, PetData, PetCandidate, PetCandidates, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, ZoneDetail, ZoneSummary } from '../shared/types.ts';
 import { zoneRates } from '../shared/farm.ts';
 import { dropsForZone, eklameFor } from '../shared/drops.ts';
 
@@ -414,9 +414,65 @@ route('GET', '/api/pets', (): PetData => {
   const items: Record<number, Item> = {};
   for (const i of itemsOf(rows.map((r) => r.item_id).filter((x): x is number => x != null))) items[i.id] = i;
   return {
-    foods: rows.map((r) => ({ name: r.name, xp: r.xp, item: r.item_id != null ? items[r.item_id] ?? null : null })),
+    // les essences de gardien de donjon ont disparu du jeu
+    foods: rows.map((r) => ({ name: r.name, xp: r.xp, item: r.item_id != null ? items[r.item_id] ?? null : null }))
+      .filter((f) => !/^Essence de gardien/i.test(f.item?.typeName ?? '') && !/^Essence d(e |u |es |'|’)/i.test(f.item ? '' : f.name)),
     prices: latestPrices(), state: petState(),
   };
 });
 
 route('POST', '/api/pets/refresh', async () => { await refreshPets(); return petState(); });
+
+// --- familiers candidats ---
+
+const toCandidate = (r: Record<string, unknown>): PetCandidate => ({
+  itemId: r.item_id as number, addedAt: r.added_at as string, price1: (r.price1 as number | null) ?? null, price100: (r.price100 as number | null) ?? null,
+  obtainItem: (r.obtain_item as number | null) ?? null, obtainQty: r.obtain_qty as number, obtainManual: (r.obtain_manual as number | null) ?? null,
+  useObtain: !!r.use_obtain, note: r.note as string,
+});
+
+route('GET', '/api/pets/candidates', (): PetCandidates => {
+  const candidates = all('SELECT * FROM pet_candidates ORDER BY added_at DESC').map(toCandidate);
+  const ids = new Set<number>();
+  for (const c of candidates) { ids.add(c.itemId); if (c.obtainItem != null) ids.add(c.obtainItem); }
+  const items: Record<number, Item> = {};
+  for (const i of itemsOf([...ids])) items[i.id] = i;
+  return { candidates, items, prices: latestPrices() };
+});
+
+route('GET', '/api/pets/search', async ({ query }) => {
+  const q = (query.get('q') ?? '').trim();
+  return q.length < 2 ? [] : itemsOf(await searchPets(q));
+});
+
+route('POST', '/api/pets/candidates', async ({ body }) => {
+  const itemId = id(body.itemId);
+  await loadItems([itemId]);
+  run('INSERT INTO pet_candidates(item_id, added_at) VALUES(?,?) ON CONFLICT(item_id) DO NOTHING', itemId, new Date().toISOString());
+  return { ok: true };
+});
+
+const CandidatePatch = z.object({
+  price1: z.number().int().min(0).nullable(),
+  price100: z.number().int().min(0).nullable(),
+  obtainItem: z.number().int().positive().nullable(),
+  obtainQty: z.number().int().min(1).max(100000),
+  obtainManual: z.number().int().min(0).nullable(),
+  useObtain: z.boolean(),
+  note: z.string().max(500),
+}).partial();
+
+route('PUT', '/api/pets/candidates/:id', async ({ params, body }) => {
+  const itemId = id(params.id);
+  if (!get('SELECT 1 FROM pet_candidates WHERE item_id=?', itemId)) notFound();
+  const p = parse(CandidatePatch, body);
+  if (p.obtainItem) await loadItems([p.obtainItem]);
+  const cols = { price1: 'price1', price100: 'price100', obtainItem: 'obtain_item', obtainQty: 'obtain_qty', obtainManual: 'obtain_manual', useObtain: 'use_obtain', note: 'note' } as const;
+  for (const [k, col] of Object.entries(cols)) {
+    const v = p[k as keyof typeof p];
+    if (v !== undefined) run(`UPDATE pet_candidates SET ${col}=? WHERE item_id=?`, typeof v === 'boolean' ? Number(v) : v, itemId);
+  }
+  return { ok: true };
+});
+
+route('DELETE', '/api/pets/candidates/:id', ({ params }) => { run('DELETE FROM pet_candidates WHERE item_id=?', id(params.id)); return { ok: true }; });

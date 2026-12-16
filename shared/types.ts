@@ -175,3 +175,22 @@ export interface PetData {
   prices: Record<number, Price>;
   state: { at: string | null; error: string | null; running: boolean; source: string };
 }
+
+/** Familier candidat à la revente au niveau 100. */
+export interface PetCandidate {
+  itemId: number;
+  addedAt: string;
+  price1: number | null;
+  price100: number | null;
+  /** Obtention : ressource à échanger (souvent 100 unités) ; son prix vient de l'HDV. */
+  obtainItem: number | null;
+  obtainQty: number;
+  /** Coût d'obtention saisi à la main (remplace ressource × quantité). */
+  obtainManual: number | null;
+  /** Coût d'acquisition par défaut : l'obtention (une seule fois par compte) au lieu de l'achat niveau 1. */
+  useObtain: boolean;
+  /** Succès requis, remarques. */
+  note: string;
+}
+
+export interface PetCandidates { candidates: PetCandidate[]; items: Record<number, Item>; prices: Record<number, Price> }

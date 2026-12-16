@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from './api';
-import type { GearData, PetData, Meta, Overview, PriceRow, Settings, ZoneDetail, ZoneSummary } from '@shared/types.ts';
+import type { GearData, PetCandidates, PetData, Meta, Overview, PriceRow, Settings, ZoneDetail, ZoneSummary } from '@shared/types.ts';
 
 export const useMeta = () => useQuery({
   queryKey: ['meta'], queryFn: () => api<Meta>('/api/meta'),
@@ -19,6 +19,7 @@ export const useDoob = () => useQuery({ queryKey: ['doob'], queryFn: () => api<D
 export const usePets = () => useQuery({ queryKey: ['pets'], queryFn: () => api<PetData>('/api/pets'),
   // premier chargement du tableau d'XP : on relit tant qu'il tourne
   refetchInterval: (q) => (q.state.data?.state.running ? 3000 : false) });
+export const usePetCandidates = () => useQuery({ queryKey: ['pet-candidates'], queryFn: () => api<PetCandidates>('/api/pets/candidates') });
 export const useGear = () => useQuery({ queryKey: ['gear'], queryFn: () => api<GearData>('/api/gear') });
 export const usePrices = () => useQuery({ queryKey: ['prices'], queryFn: () => api<PriceRow[]>('/api/prices') });
 

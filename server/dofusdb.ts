@@ -213,3 +213,11 @@ export async function itemByLooseName(name: string): Promise<number | null> {
   saveItems(page.data);
   return page.data[0]!.id as number;
 }
+
+/** Recherche d'un familier ou d'un montilier par nom. */
+export async function searchPets(q: string): Promise<number[]> {
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const page = await call('/items', [['name.fr[$regex]', escaped], ['name.fr[$options]', 'i'], ['typeId[$in][]', 18], ['typeId[$in][]', 121], ['$limit', 20]]);
+  saveItems(page.data);
+  return page.data.map((d) => d.id as number);
+}

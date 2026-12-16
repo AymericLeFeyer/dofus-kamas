@@ -47,7 +47,7 @@ export function Pets() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Familiers" right={
+      <PageHeader title="Nourriture" right={
         <label className="relative">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
           <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} placeholder="Chercher une ressource…" className="!w-64 !py-1.5 !pl-8 text-sm" />

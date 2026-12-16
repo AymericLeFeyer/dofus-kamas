@@ -1,7 +1,7 @@
 // Mise en page : le cadre commun de Vibe Design (AppShell).
 import { useEffect, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
-import { Map, Trophy, Coins, Timer, Settings, History, Hammer, PawPrint } from 'lucide-react';
+import { Map, Trophy, Coins, Timer, Settings, History, Hammer, PawPrint, Bone } from 'lucide-react';
 import { AppShell, SidebarSection, StatusRow, type NavItem } from 'vibe-design';
 import { useMeta } from '@/lib/queries';
 
@@ -19,8 +19,9 @@ export function Layout({ children }: { children: ReactNode }) {
     { to: '/farm/historique', label: 'Historique', icon: History, group: 'Farm', mobile: 'more' },
     { to: '/farm/session', label: live ? `Session · ${live.fights} combats` : 'Session', short: 'Session', icon: Timer, group: 'Farm', mobile: live ? 'bar' : 'more' },
     { to: '/equipements/brisage', label: 'Brisage', icon: Hammer, group: 'Équipements' },
-    { to: '/equipements/familiers', label: 'Familiers', icon: PawPrint, group: 'Équipements' },
     // Craft FM Revente (pages/CraftFm.tsx) : retiré du menu le temps de revoir son fonctionnement
+    { to: '/familiers/nourriture', label: 'Nourriture', icon: Bone, group: 'Familiers' },
+    { to: '/familiers/candidats', label: 'Candidats', icon: PawPrint, group: 'Familiers' },
     { to: '/divers/prix', label: 'Prix HDV', icon: Coins, group: 'Divers', mobile: 'more' },
     { to: '/reglages', label: 'Réglages', icon: Settings, mobile: 'more', bottom: true },
   ];  const status = (

@@ -113,7 +113,7 @@ export function GearDetail({ g, d, e, onClose }: { g: Gear; d: GearData; e: Gear
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Prix HDV (achat)"><NumInput value={e.buy} placeholder="—" className="!w-28" onCommit={(v) => savePrice(g.itemId, { price: v })} /></Field>
             <Field label="Ventes 30 j"><NumInput value={e.sales30} placeholder="—" className="!w-24" onCommit={(v) => savePrice(g.itemId, { sales30: v == null ? null : Math.round(v) })} /></Field>
-            <Field label="Craft saisi"><NumInput value={g.craftManual} placeholder="auto" className="!w-28" onCommit={(v) => saveGear(g.itemId, { craftManual: v == null ? null : Math.round(v) })} title="Remplace le coût calculé avec les ressources (vide : calcul auto)" /></Field>
+            <Field label="Coût du craft forcé"><NumInput value={g.craftManual} placeholder={craft.cost != null ? `calculé : ${kamas(craft.cost)}` : 'à saisir'} className="!w-36" onCommit={(v) => saveGear(g.itemId, { craftManual: v == null ? null : Math.round(v) })} title="Vide : coût calculé avec les prix HDV des ressources. Rempli : ta valeur remplace le calcul (ressources en stock, prix manquant…)" /></Field>
           </div>
           {g.ingredients?.length ? (
             <div>

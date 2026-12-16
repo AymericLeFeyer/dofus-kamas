@@ -2,7 +2,7 @@
 
 Outil perso pour gagner des kamas sur Dofus, en sections :
 - **Farm** : kamas/heure par sous-zone, team de 8 persos, estimations projetées sur la prospection actuelle (`currentTeam`).
-- **Équipements** : Brisage et Craft FM Revente (`shared/gear.ts`, page `Breaking.tsx` / `CraftFm.tsx`, composants `components/Gear.tsx`).
+- **Équipements** : Brisage (`shared/gear.ts`, `pages/Breaking.tsx`, `components/Gear.tsx`). Craft FM Revente (`pages/CraftFm.tsx`, champs `fmCost`/`fmPrice`) est retiré du menu et des routes le temps que l'utilisateur revoie son fonctionnement.
 - **Divers** : prix HDV datés, partagés par tout (table `prices`).
 
 Ex-« Dofus Farm » : le dossier local, le volume Docker `dofus-farm-data` et le fichier `dofus-farm.db` gardent l'ancien nom (données existantes).

@@ -8,7 +8,6 @@ import { Live } from './pages/Live';
 import { SettingsPage } from './pages/SettingsPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { Breaking } from './pages/Breaking';
-import { CraftFm } from './pages/CraftFm';
 
 /** Anciennes adresses (avant les sections Farm / Équipements / Divers). */
 function OldZone() { return <Navigate to={`/farm/zones/${useParams().id}`} replace />; }
@@ -26,7 +25,6 @@ export function App() {
         <Route path="/farm/session" element={<Live />} />
         <Route path="/equipements" element={<Navigate to="/equipements/brisage" replace />} />
         <Route path="/equipements/brisage" element={<Breaking />} />
-        <Route path="/equipements/craft-fm" element={<CraftFm />} />
         <Route path="/divers" element={<Navigate to="/divers/prix" replace />} />
         <Route path="/divers/prix" element={<Prices />} />
         <Route path="/reglages" element={<SettingsPage />} />

@@ -2,7 +2,7 @@
 // comparé à la Croquette enrichie (et au budget maximum qu'on se fixe).
 import { useMemo, useState } from 'react';
 import { Eye, EyeOff, RefreshCw, Search } from 'lucide-react';
-import { PageHeader, Panel, Empty, Notice, Segmented, cx, fmt } from 'vibe-design';
+import { PageHeader, Panel, Empty, Notice, cx, fmt } from 'vibe-design';
 import { useAction, useMeta, usePets, useSaveSettings } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { CROQUETTE_XP, PET_XP_100, maxUnitPrice, unitsTo100 } from '@shared/pets.ts';
@@ -23,7 +23,6 @@ export function Pets() {
   const savePrice = useSavePrice();
   const reload = useAction(() => api('/api/pets/refresh', 'POST'), 'Tableau d’XP rechargé');
   const [q, setQ] = useState('');
-  const [tiny, setTiny] = useState(false);
   const [onlyOk, setOnlyOk] = useState(() => localStorage.getItem('nourriture:rentables') === '1');
   const [showHidden, setShowHidden] = useState(false);
   const [limit, setLimit] = useState(PAGE);
@@ -43,14 +42,15 @@ export function Pets() {
         const hdv = f.item ? d.prices[f.item.id]?.price ?? null : null;
         // rentable : un prix HDV connu, au plus le prix max par unité
         if (onlyOk && !(hdv != null && hdv <= f.price.max)) return false;
-        return !!f.item && (tiny || everything || f.price.max >= 1 || onlyOk) && (!nq || norm(f.name).includes(nq));
+        return !!f.item && (!nq || norm(f.name).includes(nq));
       })
       .map((f) => { const hdv = f.item ? d.prices[f.item.id]?.price ?? null : null; return { ...f, cost100: hdv != null ? unitsTo100(f.xp) * hdv : null }; })
       // niveau décroissant, puis XP ; ou coût du niveau 100 croissant (prix HDV inconnu en dernier)
       .sort((a, b) => (sort === 'cout' ? (a.cost100 ?? Infinity) - (b.cost100 ?? Infinity) : 0)
         || (b.item?.level ?? -1) - (a.item?.level ?? -1) || b.xp - a.xp || a.name.localeCompare(b.name, 'fr'));
-  }, [d, s, q, tiny, everything, hidden, onlyOk, showHidden, sort]);
+  }, [d, s, q, hidden, onlyOk, showHidden, sort]);
   const shown = everything ? rows : rows.slice(0, limit);
+  const sortBy = (v: 'niveau' | 'cout') => { setSort(v); localStorage.setItem('nourriture:tri', v); };
   // trop chères : prix HDV connu à plus de 3 fois le prix max par unité (toutes, pas seulement celles affichées)
   const pricey = useMemo(() => (d && s ? d.foods.filter((f) => {
     if (!f.item || hidden.has(f.name)) return false;
@@ -95,13 +95,10 @@ export function Pets() {
       {state?.running && !d?.foods.length && <Notice>Chargement de l’XP des ressources ({state.sourceName}) et rapprochement avec les objets du jeu…</Notice>}
 
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
-        <Segmented label="Trier par" size="md" value={sort} onChange={(v) => { setSort(v); localStorage.setItem('nourriture:tri', v); }}
-          options={[{ value: 'niveau', label: 'Niveau' }, { value: 'cout', label: 'Coût du niv. 100' }]} />
         <label className="flex items-center gap-1.5" title="Ressources dont le prix HDV connu est au plus le prix max par unité">
           <input type="checkbox" checked={onlyOk} onChange={(e) => { setOnlyOk(e.target.checked); localStorage.setItem('nourriture:rentables', e.target.checked ? '1' : ''); }} />Rentables uniquement</label>
-        <label className="flex items-center gap-1.5" title="Toutes les ressources, sans pagination (y compris prix max sous 1 kama) : pour relire tous les prix Huzounet d'un coup">
+        <label className="flex items-center gap-1.5" title="Toutes les ressources, sans pagination : pour relire tous les prix Huzounet d'un coup">
           <input type="checkbox" checked={everything} onChange={(e) => setEverything(e.target.checked)} />Tout afficher</label>
-        <label className="flex items-center gap-1.5"><input type="checkbox" checked={tiny} onChange={(e) => setTiny(e.target.checked)} />Prix max sous 1 kama</label>
         {pricey.length > 0 && <button type="button" className="btn !py-1 text-[12px]" onClick={hidePricey}
           title="Cache d'un coup les ressources dont le prix HDV connu dépasse 3 fois le prix max par unité"><EyeOff size={12} />Cacher les trop chères ×3 ({pricey.length})</button>}
         {hidden.size > 0 && <label className="flex items-center gap-1.5" title="Ressources que tu as cachées parce qu'elles ne seront jamais rentables">
@@ -120,12 +117,12 @@ export function Pets() {
                 <tr>
                   <Th className="w-8 pl-4" />
                   <Th className="!text-left">Ressource</Th>
-                  <Th>Niveau</Th>
+                  <Th onSort={() => sortBy('niveau')} sorted={sort === 'niveau' ? 'desc' : null} title="Trier par niveau (le plus haut d'abord)">Niveau</Th>
                   <Th title="XP donnée au familier par unité">XP / unité</Th>
                   <Th title="Unités pour monter du niveau 1 au niveau 100 avec cette seule ressource">Pour le niv. 100</Th>
                   <Th className="!text-hud" title="Au-dessus de ce prix unitaire, la Croquette enrichie (ou ton budget) revient moins cher">Prix max / unité</Th>
                   <Th title="Prix HDV actuel (saisi)">Prix HDV</Th>
-                  <Th className="pr-4" title="Coût du niveau 1 au niveau 100 au prix HDV">Coût du niv. 100</Th>
+                  <Th className="pr-4" onSort={() => sortBy('cout')} sorted={sort === 'cout' ? 'asc' : null} title="Coût du niveau 1 au niveau 100 au prix HDV (clic : du moins cher au plus cher, prix inconnus en dernier)">Coût du niv. 100</Th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-soft">

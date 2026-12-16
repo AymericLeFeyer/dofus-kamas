@@ -91,8 +91,20 @@ export function SimBar() {
   );
 }
 
-export function Th({ children, className, title }: { children?: ReactNode; className?: string; title?: string }) {
-  return <th title={title} className={cx('label whitespace-nowrap px-2 py-2 text-right font-normal first:text-left', className)}>{children}</th>;
+/** En-tête de colonne ; avec `onSort`, un clic trie sur cette colonne (`sorted` : flèche du tri actif). */
+export function Th({ children, className, title, onSort, sorted }: {
+  children?: ReactNode; className?: string; title?: string; onSort?: () => void; sorted?: 'asc' | 'desc' | null;
+}) {
+  return (
+    <th title={title} aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
+      className={cx('label whitespace-nowrap px-2 py-2 text-right font-normal first:text-left', className)}>
+      {onSort ? (
+        <button type="button" onClick={onSort} className={cx('label inline-flex items-center gap-1 hover:text-hud', sorted && '!text-hud')}>
+          {children}<span className={cx('text-[10px]', !sorted && 'opacity-30')}>{sorted === 'asc' ? '▲' : '▼'}</span>
+        </button>
+      ) : children}
+    </th>
+  );
 }
 export function Td({ children, className, onClick, title }: { children?: ReactNode; className?: string; onClick?: (e: React.MouseEvent) => void; title?: string }) {
   return <td onClick={onClick} title={title} className={cx('num whitespace-nowrap px-2 py-1.5 text-right text-[13px] first:text-left', className)}>{children}</td>;

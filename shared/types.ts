@@ -17,6 +17,12 @@ export interface Settings {
   hidden: number[];
   /** Taxe de l'HDV à la vente, de 0 à 1. */
   hdvTax: number;
+  /** Familiers : prix d'une Croquette enrichie sur ton serveur. */
+  petCroquette: number;
+  /** Familiers : budget maximum pour monter un familier du niveau 1 au niveau 100 (null : pas de plafond). */
+  petBudget: number | null;
+  /** Familiers : ressources favorites (par nom), affichées en premier. */
+  petFavorites: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,6 +33,9 @@ export const DEFAULT_SETTINGS: Settings = {
   server: '',
   hidden: [],
   hdvTax: 0.02,
+  petCroquette: 20000,
+  petBudget: null,
+  petFavorites: [],
 };
 
 export interface ZoneSummary {
@@ -155,3 +164,14 @@ export interface Break {
 }
 
 export interface GearData { gear: Gear[]; items: Record<number, Item>; prices: Record<number, Price>; breaks: Break[] }
+
+// --- familiers ---
+
+/** XP donnée à un familier par une unité de ressource (tableau Jeuxonline), avec l'objet DofusDB s'il est trouvé. */
+export interface PetFood { name: string; xp: number; item: Item | null }
+
+export interface PetData {
+  foods: PetFood[];
+  prices: Record<number, Price>;
+  state: { at: string | null; error: string | null; running: boolean; source: string };
+}

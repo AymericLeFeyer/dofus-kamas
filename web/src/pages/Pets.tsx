@@ -1,0 +1,142 @@
+// Familiers : jusqu'à quel prix chaque ressource vaut le coup pour monter un familier du niveau 1 au niveau 100,
+// comparé à la Croquette enrichie (et au budget maximum qu'on se fixe).
+import { useMemo, useState } from 'react';
+import { RefreshCw, Search, Star } from 'lucide-react';
+import { PageHeader, Panel, Empty, Notice, cx, fmt } from 'vibe-design';
+import { useAction, useMeta, usePets, useSaveSettings } from '@/lib/queries';
+import { api } from '@/lib/api';
+import { CROQUETTE_XP, PET_XP_100, maxUnitPrice, unitsTo100 } from '@shared/pets.ts';
+import { useSavePrice } from '@/components/Gear';
+import { ItemIcon, NumInput, Th, Td } from '@/components/ui';
+import { dateTimeFr, kamas } from '@/lib/format';
+
+const PAGE = 150;
+const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+/** Prix unitaire lisible : décimales sous 10 kamas. */
+const unit = (v: number) => (v < 10 ? fmt(v, v < 1 ? 2 : 1) : kamas(v));
+
+export function Pets() {
+  const meta = useMeta();
+  const pets = usePets();
+  const save = useSaveSettings();
+  const savePrice = useSavePrice();
+  const reload = useAction(() => api('/api/pets/refresh', 'POST'), 'Tableau d’XP rechargé');
+  const [q, setQ] = useState('');
+  const [missing, setMissing] = useState(false);
+  const [tiny, setTiny] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
+  const s = meta.data?.settings; const d = pets.data;
+  const favs = useMemo(() => new Set(s?.petFavorites ?? []), [s?.petFavorites]);
+
+  const rows = useMemo(() => {
+    if (!d || !s) return [];
+    const nq = norm(q.trim());
+    return d.foods
+      .map((f) => ({ ...f, price: maxUnitPrice(f.xp, s.petCroquette, s.petBudget) }))
+      .filter((f) => (missing || f.item) && (tiny || f.price.max >= 1 || favs.has(f.name)) && (!nq || norm(f.name).includes(nq)))
+      // favoris d'abord, puis niveau décroissant, puis XP
+      .sort((a, b) => Number(favs.has(b.name)) - Number(favs.has(a.name)) || (b.item?.level ?? -1) - (a.item?.level ?? -1) || b.xp - a.xp || a.name.localeCompare(b.name, 'fr'));
+  }, [d, s, q, missing, tiny, favs]);
+  if (!s) return null;
+
+  const toggleFav = (name: string) => save.mutate({ petFavorites: favs.has(name) ? [...favs].filter((x) => x !== name) : [...favs, name] });
+  const perXp = Math.min(s.petCroquette / CROQUETTE_XP, s.petBudget != null ? s.petBudget / PET_XP_100 : Infinity);
+  const croquettes = Math.ceil(PET_XP_100 / CROQUETTE_XP);
+  const absent = d ? d.foods.filter((f) => !f.item).length : 0;
+  const state = d?.state;
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Familiers" right={
+        <label className="relative">
+          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
+          <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} placeholder="Chercher une ressource…" className="!w-64 !py-1.5 !pl-8 text-sm" />
+        </label>
+      } />
+
+      <Panel>
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+          <label className="flex flex-col gap-1"><span className="label">Prix d’une Croquette enrichie</span>
+            <NumInput value={s.petCroquette} className="!w-32" onCommit={(v) => v != null && save.mutate({ petCroquette: Math.round(v) })} /></label>
+          <label className="flex flex-col gap-1"><span className="label">Budget max du niveau 1 au 100</span>
+            <NumInput value={s.petBudget} placeholder="sans plafond" className="!w-36" onCommit={(v) => save.mutate({ petBudget: v == null ? null : Math.round(v) })} /></label>
+          <div className="text-[13px] text-muted">
+            <div>Croquette : {CROQUETTE_XP} XP · niveau 1 → 100 : {fmt(PET_XP_100)} XP, soit {croquettes} croquettes = <b className="text-text">{kamas(croquettes * s.petCroquette)}</b></div>
+            <div>Prix max de l’XP : <b className="text-hud">{fmt(perXp, 2)} kamas / XP</b>{s.petBudget != null && perXp < s.petCroquette / CROQUETTE_XP && ' (limité par ton budget)'}</div>
+          </div>
+        </div>
+      </Panel>
+
+      {state?.error && <Notice tone="warn">Tableau d’XP : {state.error}</Notice>}
+      {state?.running && !d?.foods.length && <Notice>Chargement du tableau d’XP des ressources (Jeuxonline) et rapprochement avec DofusDB…</Notice>}
+
+      <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={tiny} onChange={(e) => setTiny(e.target.checked)} />Prix max sous 1 kama</label>
+        {absent > 0 && <label className="flex items-center gap-1.5" title="Ressources du tableau Jeuxonline (2018) introuvables dans DofusDB : renommées ou retirées du jeu">
+          <input type="checkbox" checked={missing} onChange={(e) => setMissing(e.target.checked)} />Absentes de DofusDB ({absent})</label>}
+        <span className="label ml-auto">{fmt(rows.length)} ressources</span>
+        <button type="button" className="btn !px-2 !py-1" onClick={() => reload.mutate()} disabled={reload.isPending || state?.running}
+          title={`Recharger le tableau d’XP (Jeuxonline)${state?.at ? ` · lu le ${dateTimeFr(state.at)}` : ''}`}><RefreshCw size={13} className={cx((reload.isPending || state?.running) && 'animate-spin')} /></button>
+      </div>
+
+      {d && !rows.length && !state?.running && <Empty>Aucune ressource pour ces filtres.</Empty>}
+      {rows.length > 0 && (
+        <Panel className="!px-0">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead className="border-b border-line">
+                <tr>
+                  <Th className="w-8 pl-4" />
+                  <Th className="!text-left">Ressource</Th>
+                  <Th>Niveau</Th>
+                  <Th title="XP donnée au familier par unité">XP / unité</Th>
+                  <Th title="Unités pour monter du niveau 1 au niveau 100 avec cette seule ressource">Pour le niv. 100</Th>
+                  <Th className="!text-hud" title="Au-dessus de ce prix unitaire, la Croquette enrichie (ou ton budget) revient moins cher">Prix max / unité</Th>
+                  <Th title="Prix HDV actuel (saisi)">Prix HDV</Th>
+                  <Th className="pr-4" title="Coût du niveau 1 au niveau 100 au prix HDV">Coût du niv. 100</Th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line-soft">
+                {rows.slice(0, limit).map((f) => {
+                  const fav = favs.has(f.name);
+                  const hdv = f.item ? d!.prices[f.item.id]?.price ?? null : null;
+                  const ok = hdv != null ? hdv <= f.price.max : null;
+                  const n = unitsTo100(f.xp);
+                  return (
+                    <tr key={f.name} className="hover:bg-hud/[0.03]">
+                      <Td className="pl-4">
+                        <button type="button" onClick={() => toggleFav(f.name)} title={fav ? 'Retirer des favoris' : 'Mettre en favori (en haut de la liste)'}
+                          className={cx('transition', fav ? 'text-gold' : 'text-faint hover:text-gold')}><Star size={14} fill={fav ? 'currentColor' : 'none'} /></button>
+                      </Td>
+                      <Td className="!text-left">
+                        <span className="flex items-center gap-2 font-sans">
+                          {f.item ? <ItemIcon src={f.item.img} size={24} /> : <span className="w-6" />}
+                          <span className="min-w-0">
+                            <span className="block max-w-72 truncate text-text">{f.name}</span>
+                            <span className="block text-[11px] text-faint">{f.item?.typeName ?? 'absente de DofusDB'}</span>
+                          </span>
+                        </span>
+                      </Td>
+                      <Td className="text-muted">{f.item?.level ?? '—'}</Td>
+                      <Td>{fmt(f.xp, f.xp < 1 ? 3 : 2)}</Td>
+                      <Td className="text-muted">{Number.isFinite(n) ? fmt(n) : '—'}</Td>
+                      <Td className="font-semibold text-hud" title={`Croquette : ${unit(f.price.byCroquette)}${f.price.byBudget != null ? ` · budget : ${unit(f.price.byBudget)}` : ''}`}>{unit(f.price.max)}</Td>
+                      <Td className="w-28">{f.item
+                        ? <NumInput value={hdv} placeholder="—" className={cx(ok === true && '!border-good/60', ok === false && '!border-bad/50')} onCommit={(v) => savePrice(f.item!.id, { price: v })} />
+                        : <span className="text-faint">—</span>}</Td>
+                      <Td className={cx('pr-4', ok === true ? 'text-good' : ok === false ? 'text-bad' : 'text-faint')}>{hdv != null && Number.isFinite(n) ? kamas(hdv * n) : '—'}</Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {rows.length > limit && (
+            <div className="px-4 pt-3"><button type="button" className="btn w-full justify-center" onClick={() => setLimit((l) => l + PAGE * 2)}>Afficher plus ({fmt(rows.length - limit)} restantes)</button></div>
+          )}
+        </Panel>
+      )}
+      {state?.source && <p className="text-[12px] text-faint">XP des ressources : <a href={state.source} target="_blank" rel="noreferrer" className="underline hover:text-hud">tableau Jeuxonline</a> (relevé de la version 2.48 ; la valeur en jeu peut avoir changé).</p>}
+    </div>
+  );
+}

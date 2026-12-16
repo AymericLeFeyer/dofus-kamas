@@ -30,6 +30,11 @@ Ex-« Dofus Farm » : le dossier local, le volume Docker `dofus-farm-data` et le
 - Brisage : pas de formule officielle ; on note le coefficient du briseur et la valeur des runes, supposée proportionnelle au coefficient → valeur à 100 % et coefficient seuil (`evalGear`). Taxe HDV dans les Réglages (`hdvTax`, 2 % par défaut).
 - Routes : `/farm/*`, `/equipements/*`, `/divers/*` ; les anciennes adresses (`/zones/:id`, `/classement`…) redirigent.
 
+## Familiers
+- XP par ressource : tableau Jeuxonline « [2.48] Familiers et Montiliers : expérience gagnée par les ressources » (XP pour 1000 unités ÷ 1000), lu à la première ouverture puis gardé dans `pet_xp` (`server/pets.ts`) ; noms rapprochés de DofusDB par lots (`itemsByName`) puis sans accents (`itemByLooseName`). ~440 noms de 2018 n'existent plus.
+- Croquette enrichie = 500 XP (effet 2820 de DofusDB), niveau 1 → 100 = 196 159 XP (`shared/pets.ts`). Prix max d'une ressource = XP × min(prix croquette / 500, budget / 196 159).
+- Réglages : `petCroquette`, `petBudget` (null = sans plafond), `petFavorites` (par nom).
+
 ## Points d'attention
 - `PUT /api/sessions/:id` est partiel : aucun défaut zod (sinon les champs absents sont écrasés). Les drops se modifient un par un (`PUT /api/sessions/:id/drops/:item`).
 - Prix : un relevé par objet et par jour (une correction le même jour remplace le relevé).

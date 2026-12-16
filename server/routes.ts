@@ -4,7 +4,8 @@ import { route, parse, bad, notFound } from './http.ts';
 import { all, get, run, tx, getSetting, setSetting, getSettings } from './db.ts';
 import { syncZones, syncState, loadZone, loadItems, searchItems, searchGear, loadRecipe } from './dofusdb.ts';
 import { doobData, refreshDoob } from './doob.ts';
-import type { Break, Gear, GearData, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, ZoneDetail, ZoneSummary } from '../shared/types.ts';
+import { petRows, petState, refreshPets } from './pets.ts';
+import type { Break, Gear, GearData, PetData, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, ZoneDetail, ZoneSummary } from '../shared/types.ts';
 import { zoneRates } from '../shared/farm.ts';
 import { dropsForZone, eklameFor } from '../shared/drops.ts';
 
@@ -255,6 +256,9 @@ const SettingsInput = z.object({
   server: z.string().max(40),
   hidden: z.array(z.number().int().positive()).max(5000),
   hdvTax: z.number().min(0).max(0.5),
+  petCroquette: z.number().min(0).max(1e9),
+  petBudget: z.number().min(0).max(1e12).nullable(),
+  petFavorites: z.array(z.string().max(200)).max(1000),
 }).partial();
 
 route('PUT', '/api/settings', ({ body }): Settings => {
@@ -400,3 +404,19 @@ route('PUT', '/api/breaks/:id', ({ params, body }) => {
 });
 
 route('DELETE', '/api/breaks/:id', ({ params }) => { run('DELETE FROM breaks WHERE id=?', id(params.id)); return { ok: true }; });
+
+// --- familiers ---
+
+/** XP des ressources pour les familiers ; le tableau est lu à la première ouverture (puis à la demande). */
+route('GET', '/api/pets', (): PetData => {
+  const rows = petRows();
+  if (!rows.length && !petState().running && !petState().error) refreshPets().catch(() => {});
+  const items: Record<number, Item> = {};
+  for (const i of itemsOf(rows.map((r) => r.item_id).filter((x): x is number => x != null))) items[i.id] = i;
+  return {
+    foods: rows.map((r) => ({ name: r.name, xp: r.xp, item: r.item_id != null ? items[r.item_id] ?? null : null })),
+    prices: latestPrices(), state: petState(),
+  };
+});
+
+route('POST', '/api/pets/refresh', async () => { await refreshPets(); return petState(); });

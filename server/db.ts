@@ -46,6 +46,8 @@ const MIGRATIONS = [
      runes INTEGER NOT NULL, qty INTEGER NOT NULL DEFAULT 1, cost INTEGER, note TEXT NOT NULL DEFAULT ''
    );
    CREATE INDEX breaks_item ON breaks(item_id, at);`,
+  // familiers : XP par ressource (tableau Jeuxonline, rapproché des objets DofusDB)
+  `CREATE TABLE pet_xp (name TEXT PRIMARY KEY, item_id INTEGER, xp REAL NOT NULL);`,
 ];
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;

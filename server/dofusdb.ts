@@ -185,3 +185,31 @@ export async function loadRecipe(itemId: number, refresh = false): Promise<void>
        ON CONFLICT(item_id) DO UPDATE SET ingredients=excluded.ingredients, job=excluded.job, fetched_at=excluded.fetched_at`,
     itemId, ingredients ? JSON.stringify(ingredients) : null, r ? fr(r.job?.name) || null : null, new Date().toISOString());
 }
+
+/** Objets DofusDB par nom exact (par lots de 40), enregistrés en base : nom → id. */
+export async function itemsByName(names: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (let i = 0; i < names.length; i += 40) {
+    const batch = names.slice(i, i + 40);
+    const page = await call('/items', [...batch.map((n): [string, string] => ['name.fr[$in][]', n]), ['$limit', 50]]);
+    saveItems(page.data);
+    for (const d of page.data) { const n = fr(d.name); if (!out.has(n)) out.set(n, d.id as number); }
+  }
+  return out;
+}
+
+const ACCENTS: Record<string, string> = { a: 'aàâä', e: 'eéèêë', i: 'iîï', o: 'oôö', u: 'uùûü', c: 'cç', y: 'yÿ', oe: 'œ' };
+
+/** Objet DofusDB par nom, sans tenir compte des accents ni de la casse ; null si aucun ou plusieurs. */
+export async function itemByLooseName(name: string): Promise<number | null> {
+  const base = name.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/œ/gi, 'oe');
+  const pattern = '^' + [...base.replace(/oe/gi, '\u0000')].map((ch) => {
+    if (ch === '\u0000') return '(?:oe|œ)';
+    const set = ACCENTS[ch.toLowerCase()];
+    return set ? `[${set}${set.toUpperCase()}]` : ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }).join('') + '$';
+  const page = await call('/items', [['name.fr[$regex]', pattern], ['name.fr[$options]', 'i'], ['$limit', 3]]);
+  if (page.data.length !== 1) return null;
+  saveItems(page.data);
+  return page.data[0]!.id as number;
+}

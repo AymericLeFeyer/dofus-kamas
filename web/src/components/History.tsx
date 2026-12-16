@@ -43,7 +43,7 @@ export function SessionHistory({ rows, rates, prices, settings, selected, onSele
             <Th title="Prospection totale de la team pendant la session">PP totale</Th>
             <Th title="Kamas par combat mesurés (prix actuels)">K / combat</Th>
             <Th title="Kamas par heure mesurés, à la prospection de la session (prix actuels)">Kamas / h</Th>
-            <Th className="!text-sim" title={estTip}>K / h à {fmt(teamTotal(team))} PP</Th>
+            <Th className="!text-sim" title={estTip}>Estimation actuelle</Th>
             <Th className={cx(!onEdit && 'pr-4')} title="Valeur des drops (prix actuels) + kamas de combat">Valeur</Th>
             {onEdit && <Th className="pr-4" />}
           </tr>

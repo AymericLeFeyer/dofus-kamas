@@ -12,7 +12,7 @@ import { ItemIcon, NumInput, Th, Td } from '@/components/ui';
 import { kamas } from '@/lib/format';
 import { HuzAllButton, HuzButton, priceOrigin } from '@/components/Huz';
 
-type Sort = 'gain' | 'marge' | 'nom';
+type Sort = 'gain' | 'marge' | 'ventes' | 'nom';
 const signed = (v: number | null) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${kamas(v)}`);
 const tone = (v: number | null) => (v == null ? '' : v >= 0 ? 'text-good' : 'text-bad');
 
@@ -36,7 +36,7 @@ export function PetCandidatesPage() {
     if (!d || !s) return [];
     const list = d.candidates.map((c) => ({ c, e: evalCandidate(c, d.prices, s.hdvTax) }));
     const name = (c: PetCandidate) => d.items[c.itemId]?.name ?? '';
-    const key = (r: { c: PetCandidate; e: CandidateEval }) => (sort === 'marge' ? r.e.margin100 : r.e.gain100) ?? -Infinity;
+    const key = (r: { c: PetCandidate; e: CandidateEval }) => (sort === 'marge' ? r.e.margin100 : sort === 'ventes' ? r.c.sales30 : r.e.gain100) ?? -Infinity;
     return list.sort((a, b) => (sort === 'nom' ? name(a.c).localeCompare(name(b.c), 'fr') : key(b) - key(a)) || name(a.c).localeCompare(name(b.c), 'fr'));
   }, [d, s, sort]);
   if (!s || !d) return null;
@@ -46,7 +46,7 @@ export function PetCandidatesPage() {
     <div className="space-y-4">
       <PageHeader title="Candidats" right={<>
         <Segmented label="Trier par" size="md" value={sort} onChange={(v) => { setSort(v); localStorage.setItem('candidats:sort', v); }}
-          options={[{ value: 'gain', label: 'Gain' }, { value: 'marge', label: 'Marge %' }, { value: 'nom', label: 'Nom' }]} />
+          options={[{ value: 'gain', label: 'Gain' }, { value: 'marge', label: 'Marge %' }, { value: 'ventes', label: 'Ventes' }, { value: 'nom', label: 'Nom' }]} />
         <HuzAllButton ids={d.candidates.flatMap((c) => (c.obtainItem != null ? [c.obtainItem] : []))} label="Prix des ressources" />
         <PetSearch onAdded={() => refresh()} />
       </>} />
@@ -61,6 +61,7 @@ export function PetCandidatesPage() {
                   <Th className="pl-4 !text-left">Familier</Th>
                   <Th title="Prix HDV au niveau 1">Prix niv. 1</Th>
                   <Th title="Prix HDV au niveau 100">Prix niv. 100</Th>
+                  <Th title="Nombre vendu à l'HDV sur 30 jours : la demande, pour savoir si la revente se fera">Ventes 30 j</Th>
                   <Th title="Coût pour l'obtenir (ressource × quantité au prix HDV, ou coût saisi)">Obtention</Th>
                   <Th title="Coché : le calcul part de l'obtention (une seule fois par compte) au lieu de l'achat au niveau 1">Obtenu</Th>
                   <Th title={`Prix niv. 100 − taxe (${fmt(s.hdvTax * 100)} %) − acquisition (nourriture non comptée)`}>Gain niv. 100</Th>
@@ -83,6 +84,7 @@ export function PetCandidatesPage() {
                       </Td>
                       <Td className="w-28"><NumInput value={c.price1} placeholder="—" onCommit={(v) => save(c.itemId, { price1: v == null ? null : Math.round(v) })} /></Td>
                       <Td className="w-28"><NumInput value={c.price100} placeholder="—" onCommit={(v) => save(c.itemId, { price100: v == null ? null : Math.round(v) })} /></Td>
+                      <Td className="w-24"><NumInput value={c.sales30} placeholder="—" onCommit={(v) => save(c.itemId, { sales30: v == null ? null : Math.round(v) })} /></Td>
                       <Td>
                         <button type="button" className="text-right hover:text-hud" onClick={() => setObtain(c.itemId)} title="Modifier l'obtention">
                           <span className="block">{e.obtainCost != null ? kamas(e.obtainCost) : <span className="text-faint">à saisir</span>}</span>

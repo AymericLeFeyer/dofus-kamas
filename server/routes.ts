@@ -446,7 +446,7 @@ route('POST', '/api/pets/refresh', async () => { await refreshPets(); return pet
 // --- familiers candidats ---
 
 const toCandidate = (r: Record<string, unknown>): PetCandidate => ({
-  itemId: r.item_id as number, addedAt: r.added_at as string, price1: (r.price1 as number | null) ?? null, price100: (r.price100 as number | null) ?? null,
+  itemId: r.item_id as number, addedAt: r.added_at as string, price1: (r.price1 as number | null) ?? null, price100: (r.price100 as number | null) ?? null, sales30: (r.sales30 as number | null) ?? null,
   obtainItem: (r.obtain_item as number | null) ?? null, obtainQty: r.obtain_qty as number, obtainManual: (r.obtain_manual as number | null) ?? null,
   useObtain: !!r.use_obtain, note: r.note as string, sources: r.sources ? JSON.parse(r.sources as string) as PetSource[] : null,
 });
@@ -488,6 +488,7 @@ route('POST', '/api/pets/candidates', async ({ body }) => {
 const CandidatePatch = z.object({
   price1: z.number().int().min(0).nullable(),
   price100: z.number().int().min(0).nullable(),
+  sales30: z.number().int().min(0).nullable(),
   obtainItem: z.number().int().positive().nullable(),
   obtainQty: z.number().int().min(1).max(100000),
   obtainManual: z.number().int().min(0).nullable(),
@@ -500,7 +501,7 @@ route('PUT', '/api/pets/candidates/:id', async ({ params, body }) => {
   if (!get('SELECT 1 FROM pet_candidates WHERE item_id=?', itemId)) throw notFound();
   const p = parse(CandidatePatch, body);
   if (p.obtainItem) await loadItems([p.obtainItem]);
-  const cols = { price1: 'price1', price100: 'price100', obtainItem: 'obtain_item', obtainQty: 'obtain_qty', obtainManual: 'obtain_manual', useObtain: 'use_obtain', note: 'note' } as const;
+  const cols = { price1: 'price1', price100: 'price100', sales30: 'sales30', obtainItem: 'obtain_item', obtainQty: 'obtain_qty', obtainManual: 'obtain_manual', useObtain: 'use_obtain', note: 'note' } as const;
   for (const [k, col] of Object.entries(cols)) {
     const v = p[k as keyof typeof p];
     if (v !== undefined) run(`UPDATE pet_candidates SET ${col}=? WHERE item_id=?`, typeof v === 'boolean' ? Number(v) : v, itemId);

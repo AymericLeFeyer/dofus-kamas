@@ -191,6 +191,8 @@ export interface PetCandidate {
   addedAt: string;
   price1: number | null;
   price100: number | null;
+  /** Nombre vendu sur 30 jours à l'HDV (saisi), pour juger de la demande. */
+  sales30: number | null;
   /** Obtention : ressource à échanger (souvent 100 unités) ; son prix vient de l'HDV. */
   obtainItem: number | null;
   obtainQty: number;

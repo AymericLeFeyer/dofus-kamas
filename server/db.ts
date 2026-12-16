@@ -58,6 +58,8 @@ const MIGRATIONS = [
   `ALTER TABLE prices ADD COLUMN source TEXT; ALTER TABLE prices ADD COLUMN observed_at TEXT;`,
   // familiers candidats : succès, quêtes et monstres qui les donnent d'après DofusDB (JSON, null = pas encore lu)
   `ALTER TABLE pet_candidates ADD COLUMN sources TEXT;`,
+  // familiers candidats : nombre vendu sur 30 jours (au niveau 100), pour juger de la demande
+  `ALTER TABLE pet_candidates ADD COLUMN sales30 INTEGER;`,
 ];
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;

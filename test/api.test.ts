@@ -107,3 +107,12 @@ test('candidats : l\'obtention lue sur DofusDB est rendue avec le candidat', asy
   assert.deepEqual(d.candidates.find((c: { itemId: number }) => c.itemId === 519).sources, sources);
   assert.deepEqual(d.candidates.find((c: { itemId: number }) => c.itemId === 16512).sources, []);
 });
+
+test('candidats : ventes 30 j saisies sans toucher aux autres champs', async () => {
+  await call('PUT', '/api/pets/candidates/519', { price100: 900000 });
+  await call('PUT', '/api/pets/candidates/519', { sales30: 12 });
+  const c = (await call('GET', '/api/pets/candidates')).candidates.find((x: { itemId: number }) => x.itemId === 519);
+  assert.equal(c.sales30, 12);
+  assert.equal(c.price100, 900000);
+  await assert.rejects(call('PUT', '/api/pets/candidates/424242', { sales30: 1 }), /Introuvable/);
+});

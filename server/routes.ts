@@ -241,7 +241,7 @@ route('PUT', '/api/prices/:id', async ({ params, body }) => {
  * seulement si l'observation Huzounet est plus récente que le dernier prix connu (saisi ou lu).
  */
 route('POST', '/api/prices/huzounet', async ({ body }): Promise<HuzResult> => {
-  const { itemIds } = parse(z.object({ itemIds: z.array(z.number().int().positive()).min(1).max(2000) }), body);
+  const { itemIds } = parse(z.object({ itemIds: z.array(z.number().int().positive()).min(1).max(5000) }), body);
   const ids = [...new Set(itemIds)];
   const found = await huzPrices(getSettings().huzServer, ids);
   await loadItems([...found.keys()]);

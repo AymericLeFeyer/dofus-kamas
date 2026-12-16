@@ -28,6 +28,8 @@ export function Pets() {
   const [onlyOk, setOnlyOk] = useState(() => localStorage.getItem('nourriture:rentables') === '1');
   const [showHidden, setShowHidden] = useState(false);
   const [limit, setLimit] = useState(PAGE);
+  // tout afficher : sans pagination ni filtre « prix max sous 1 kama », pour relire tous les prix d'un coup
+  const [everything, setEverything] = useState(false);
   const s = meta.data?.settings; const d = pets.data;
   const hidden = useMemo(() => new Set(s?.petHidden ?? []), [s?.petHidden]);
 
@@ -41,13 +43,24 @@ export function Pets() {
         const hdv = f.item ? d.prices[f.item.id]?.price ?? null : null;
         // rentable : un prix HDV connu, au plus le prix max par unité
         if (onlyOk && !(hdv != null && hdv <= f.price.max)) return false;
-        return (missing || f.item) && (tiny || f.price.max >= 1 || onlyOk) && (!nq || norm(f.name).includes(nq));
+        return (missing || f.item) && (tiny || everything || f.price.max >= 1 || onlyOk) && (!nq || norm(f.name).includes(nq));
       })
       // niveau décroissant, puis XP
       .sort((a, b) => (b.item?.level ?? -1) - (a.item?.level ?? -1) || b.xp - a.xp || a.name.localeCompare(b.name, 'fr'));
-  }, [d, s, q, missing, tiny, hidden, onlyOk, showHidden]);
+  }, [d, s, q, missing, tiny, everything, hidden, onlyOk, showHidden]);
+  const shown = everything ? rows : rows.slice(0, limit);
+  // trop chères : prix HDV connu à plus de 3 fois le prix max par unité (toutes, pas seulement celles affichées)
+  const pricey = useMemo(() => (d && s ? d.foods.filter((f) => {
+    if (!f.item || hidden.has(f.name)) return false;
+    const hdv = d.prices[f.item.id]?.price;
+    return hdv != null && hdv > 3 * maxUnitPrice(f.xp, s.petCroquette, s.petBudget).max;
+  }).map((f) => f.name) : []), [d, s, hidden]);
   if (!s) return null;
 
+  const hidePricey = () => {
+    if (!confirm(`Cacher ${pricey.length} ressource${pricey.length > 1 ? 's' : ''} dont le prix HDV dépasse 3 fois le prix max par unité ? (« Voir les cachées » les retrouve)`)) return;
+    save.mutate({ petHidden: [...hidden, ...pricey] });
+  };
   const toggleHidden = (name: string) => save.mutate({ petHidden: hidden.has(name) ? [...hidden].filter((x) => x !== name) : [...hidden, name] });
   const perXp = Math.min(s.petCroquette / CROQUETTE_XP, s.petBudget != null ? s.petBudget / PET_XP_100 : Infinity);
   const croquettes = Math.ceil(PET_XP_100 / CROQUETTE_XP);
@@ -57,7 +70,7 @@ export function Pets() {
   return (
     <div className="space-y-4">
       <PageHeader title="Nourriture" right={<>
-        <HuzAllButton ids={rows.slice(0, limit).flatMap((f) => (f.item ? [f.item.id] : []))} label="Prix Huzounet des lignes affichées" />
+        <HuzAllButton ids={shown.flatMap((f) => (f.item ? [f.item.id] : []))} label="Prix Huzounet des lignes affichées" />
         <label className="relative">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
           <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} placeholder="Chercher une ressource…" className="!w-64 !py-1.5 !pl-8 text-sm" />
@@ -83,7 +96,11 @@ export function Pets() {
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
         <label className="flex items-center gap-1.5" title="Ressources dont le prix HDV connu est au plus le prix max par unité">
           <input type="checkbox" checked={onlyOk} onChange={(e) => { setOnlyOk(e.target.checked); localStorage.setItem('nourriture:rentables', e.target.checked ? '1' : ''); }} />Rentables uniquement</label>
+        <label className="flex items-center gap-1.5" title="Toutes les ressources, sans pagination (y compris prix max sous 1 kama) : pour relire tous les prix Huzounet d'un coup">
+          <input type="checkbox" checked={everything} onChange={(e) => setEverything(e.target.checked)} />Tout afficher</label>
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={tiny} onChange={(e) => setTiny(e.target.checked)} />Prix max sous 1 kama</label>
+        {pricey.length > 0 && <button type="button" className="btn !py-1 text-[12px]" onClick={hidePricey}
+          title="Cache d'un coup les ressources dont le prix HDV connu dépasse 3 fois le prix max par unité"><EyeOff size={12} />Cacher les trop chères ×3 ({pricey.length})</button>}
         {hidden.size > 0 && <label className="flex items-center gap-1.5" title="Ressources que tu as cachées parce qu'elles ne seront jamais rentables">
           <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />Voir les cachées ({hidden.size})</label>}
         {absent > 0 && <label className="flex items-center gap-1.5" title="Ressources du tableau Jeuxonline (2018) introuvables dans DofusDB : renommées ou retirées du jeu">
@@ -111,7 +128,7 @@ export function Pets() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-soft">
-                {rows.slice(0, limit).map((f) => {
+                {shown.map((f) => {
                   const off = hidden.has(f.name);
                   const hdv = f.item ? d!.prices[f.item.id]?.price ?? null : null;
                   const ok = hdv != null ? hdv <= f.price.max : null;
@@ -145,7 +162,7 @@ export function Pets() {
               </tbody>
             </table>
           </div>
-          {rows.length > limit && (
+          {!everything && rows.length > limit && (
             <div className="px-4 pt-3"><button type="button" className="btn w-full justify-center" onClick={() => setLimit((l) => l + PAGE * 2)}>Afficher plus ({fmt(rows.length - limit)} restantes)</button></div>
           )}
         </Panel>

@@ -1,11 +1,11 @@
-// Familiers candidats : prix d'achat (ou d'obtention) d'un familier face à sa revente au niveau 100 ; la nourriture est jugée à part.
+// Familiers candidats : prix d'achat (ou d'obtention) d'un familier et budget nourriture face à sa revente au niveau 100.
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Search, Trash2, X } from 'lucide-react';
+import { Download, ExternalLink, Pencil, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader, Panel, Empty, Segmented, cx, fmt } from 'vibe-design';
-import { useMeta, usePetCandidates, useRefresh } from '@/lib/queries';
+import { useMeta, usePetCandidates, useRefresh, useSaveSettings } from '@/lib/queries';
 import { api } from '@/lib/api';
-import { evalCandidate, sourceSummary, type Acquisition, type CandidateEval } from '@shared/pets.ts';
+import { evalCandidate, type Acquisition, type CandidateEval } from '@shared/pets.ts';
 import type { Item, PetCandidate, Price } from '@shared/types.ts';
 import { useSavePrice } from '@/components/Gear';
 import { ItemIcon, NumInput, Th, Td } from '@/components/ui';
@@ -23,6 +23,8 @@ export function PetCandidatesPage() {
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem('candidats:sort') as Sort) || 'gain');
   const [mode, setMode] = useState<Acquisition>(() => (localStorage.getItem('candidats:mode') as Acquisition) || 'achat');
   const [obtain, setObtain] = useState<number | null>(null);
+  const [card, setCard] = useState<number | null>(null);
+  const saveSettings = useSaveSettings();
   const s = meta.data?.settings; const d = cand.data;
 
   const save = async (itemId: number, patch: Partial<PetCandidate>) => {
@@ -35,13 +37,15 @@ export function PetCandidatesPage() {
 
   const rows = useMemo(() => {
     if (!d || !s) return [];
-    const list = d.candidates.map((c) => ({ c, e: evalCandidate(c, d.prices, s.hdvTax, mode) }));
+    const list = d.candidates.map((c) => ({ c, e: evalCandidate(c, d.prices, s.hdvTax, mode, s.petBudget) }));
     const name = (c: PetCandidate) => d.items[c.itemId]?.name ?? '';
     const key = (r: { c: PetCandidate; e: CandidateEval }) => (sort === 'marge' ? r.e.margin100 : sort === 'ventes' ? r.c.sales30 : r.e.gain100) ?? -Infinity;
     return list.sort((a, b) => (sort === 'nom' ? name(a.c).localeCompare(name(b.c), 'fr') : key(b) - key(a)) || name(a.c).localeCompare(name(b.c), 'fr'));
   }, [d, s, sort, mode]);
   if (!s || !d) return null;
   const editing = d.candidates.find((c) => c.itemId === obtain);
+  const shown = rows.find((r) => r.c.itemId === card);
+  const spent = mode === 'achat' ? 'prix niv. 1' : 'obtention';
 
   return (
     <div className="space-y-4">
@@ -55,6 +59,16 @@ export function PetCandidatesPage() {
       </>} />
 
 
+      <Panel>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-muted">
+          <label className="flex items-center gap-2"><span className="label">Budget max nourriture, niveau 1 → 100</span>
+            <NumInput value={s.petBudget} placeholder="sans plafond" className="!w-36" onCommit={(v) => saveSettings.mutate({ petBudget: v == null ? null : Math.round(v) })} /></label>
+          <span>{s.petBudget != null
+            ? <>Compté en entier dans le gain niv. 100 et la marge minimale : c’est le cas le plus cher. Le même réglage que dans Nourriture.</>
+            : <>Sans budget, la nourriture n’est pas comptée dans le gain. Le même réglage que dans Nourriture.</>}</span>
+        </div>
+      </Panel>
+
       {!rows.length ? <Empty>Ajoute un familier avec la recherche en haut à droite.</Empty> : (
         <Panel className="!px-0">
           <div className="overflow-x-auto">
@@ -66,8 +80,8 @@ export function PetCandidatesPage() {
                   <Th title="Prix HDV au niveau 100">Prix niv. 100</Th>
                   <Th title="Nombre vendu à l'HDV sur 30 jours : la demande, pour savoir si la revente se fera">Ventes 30 j</Th>
                   <Th title="Coût pour l'obtenir (ressource × quantité au prix HDV, ou coût saisi) ; le détail est dans l'infobulle">Obtention</Th>
-                  <Th title={`Prix niv. 100 − taxe (${fmt(s.hdvTax * 100)} %) − ${mode === 'achat' ? 'prix niv. 1' : 'obtention'} (nourriture non comptée)`}>Gain niv. 100</Th>
-                  <Th title={`Gain ÷ ${mode === 'achat' ? 'prix niv. 1' : 'obtention'}`}>Marge</Th>
+                  <Th title={`Prix niv. 100 − taxe (${fmt(s.hdvTax * 100)} %) − ${spent}${s.petBudget != null ? ' − budget nourriture' : ' (nourriture non comptée)'}`}>Gain niv. 100</Th>
+                  <Th title={`Gain ÷ (${spent}${s.petBudget != null ? ' + budget nourriture' : ''}) : la marge si tout le budget nourriture part`}>Marge minimale</Th>
                   <Th className="pr-4" />
                 </tr>
               </thead>
@@ -75,13 +89,12 @@ export function PetCandidatesPage() {
                 {rows.map(({ c, e }) => {
                   const it = d.items[c.itemId]; const res = c.obtainItem != null ? d.items[c.obtainItem] : null;
                   return (
-                    <tr key={c.itemId} className="hover:bg-hud/[0.03]" title={c.note || undefined}>
+                    <tr key={c.itemId} className="hover:bg-hud/[0.03]">
                       <Td className="pl-4 !text-left">
-                        <span className="flex items-center gap-2 font-sans">
+                        <button type="button" className="flex items-center gap-2 font-sans text-text hover:text-hud" onClick={() => setCard(c.itemId)} title="Voir la fiche">
                           <ItemIcon src={it?.img ?? ''} />
-                          <span className="min-w-0"><span className="block max-w-56 truncate text-text">{it?.name ?? c.itemId}</span>
-                            <span className="block max-w-56 truncate text-[11px] text-faint" title={c.sources?.map((x) => x.name).join(', ') || undefined}>{c.note || sourceSummary(c.sources) || it?.typeName}</span></span>
-                        </span>
+                          <span className="block max-w-56 truncate">{it?.name ?? c.itemId}</span>
+                        </button>
                       </Td>
                       <Td className="w-28"><NumInput value={c.price1} placeholder="—" onCommit={(v) => save(c.itemId, { price1: v == null ? null : Math.round(v) })} /></Td>
                       <Td className="w-28"><NumInput value={c.price100} placeholder="—" onCommit={(v) => save(c.itemId, { price100: v == null ? null : Math.round(v) })} /></Td>
@@ -104,6 +117,8 @@ export function PetCandidatesPage() {
           </div>
         </Panel>
       )}
+      {shown && !editing && <PetCard c={shown.c} e={shown.e} mode={mode} items={d.items} prices={d.prices} huzServer={s.huzServer}
+        onEdit={() => setObtain(shown.c.itemId)} onClose={() => setCard(null)} />}
       {editing && <ObtainModal c={editing} items={d.items} prices={d.prices} onSave={(p) => save(editing.itemId, p)} onClose={() => setObtain(null)} />}
     </div>
   );
@@ -158,10 +173,6 @@ function ObtainModal({ c, items, prices, onSave, onClose }: {
     } catch (e) { toast.error((e as Error).message); } finally { setHuzBusy(false); }
   };
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc);
-  }, [onClose]);
-  useEffect(() => {
     if (q.trim().length < 2) { setRes([]); return; }
     const t = setTimeout(() => { api<Item[]>(`/api/items/search?q=${encodeURIComponent(q.trim())}`).then(setRes).catch(() => setRes([])); }, 300);
     return () => clearTimeout(t);
@@ -169,12 +180,7 @@ function ObtainModal({ c, items, prices, onSave, onClose }: {
   const r = c.obtainItem != null ? items[c.obtainItem] : null;
   const rp = c.obtainItem != null ? prices[c.obtainItem]?.price ?? null : null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-[12vh] backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="panel w-full max-w-lg !bg-panel p-5" role="dialog" aria-modal="true" aria-label="Obtention">
-        <div className="mb-4 flex items-center gap-2">
-          <h2 className="text-base font-semibold">Obtention · {items[c.itemId]?.name}</h2>
-          <button type="button" className="btn ml-auto !px-2 !py-1" onClick={onClose} title="Fermer (Échap)"><X size={14} /></button>
-        </div>
+    <Modal title={`Obtention · ${items[c.itemId]?.name ?? ''}`} onClose={onClose}>
         <div className="space-y-3">
           <div>
             <div className="mb-1 flex items-center">
@@ -216,8 +222,7 @@ function ObtainModal({ c, items, prices, onSave, onClose }: {
             <input value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== c.note && onSave({ note })} maxLength={500} placeholder="ex. succès « … »" className="!py-1 text-[13px]" /></label>
         </div>
         <div className="mt-4 flex justify-end"><button type="button" className="btn btn-primary" onClick={onClose}>Terminé</button></div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -240,5 +245,86 @@ function Sources({ c }: { c: PetCandidate }) {
           </ul>
         )}
     </div>
+  );
+}
+
+/** Fenêtre centrée, fermée par Échap ou un clic à côté. */
+function Modal({ title, icon, onClose, children }: { title: string; icon?: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-[12vh] backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="panel w-full max-w-lg !bg-panel p-5" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="mb-4 flex items-center gap-3">
+          {icon && <ItemIcon src={icon} size={40} />}
+          <h2 className="text-base font-semibold">{title}</h2>
+          <button type="button" className="btn ml-auto !px-2 !py-1" onClick={onClose} title="Fermer (Échap)"><X size={14} /></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Fact({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+  return (
+    <div className="rounded-md border border-line-soft px-3 py-2">
+      <div className="label">{label}</div>
+      <div className={cx('num mt-0.5 text-[15px] font-semibold text-text', className)}>{children}</div>
+    </div>
+  );
+}
+
+/** Fiche d'un candidat : prix, demande, obtention, résultat, et tout ce qu'on sait de son obtention. */
+function PetCard({ c, e, mode, items, prices, huzServer, onEdit, onClose }: {
+  c: PetCandidate; e: CandidateEval; mode: Acquisition; items: Record<number, Item>; prices: Record<number, Price>; huzServer: number;
+  onEdit: () => void; onClose: () => void;
+}) {
+  const it = items[c.itemId];
+  const res = c.obtainItem != null ? items[c.obtainItem] : null;
+  const rp = c.obtainItem != null ? prices[c.obtainItem]?.price ?? null : null;
+  const details = c.note.split(' · ').map((x) => x.trim()).filter(Boolean);
+  return (
+    <Modal title={it?.name ?? String(c.itemId)} icon={it?.img} onClose={onClose}>
+      <div className="-mt-3 mb-4 pl-[52px] text-[12px] text-faint">{it?.typeName}{it?.level ? ` · niveau ${it.level}` : ''}</div>
+      <div className="grid grid-cols-3 gap-2">
+        <Fact label="Prix niv. 1">{kamas(c.price1)}</Fact>
+        <Fact label="Prix niv. 100">{kamas(c.price100)}</Fact>
+        <Fact label="Ventes 30 j">{c.sales30 != null ? fmt(c.sales30) : '—'}</Fact>
+        <Fact label="Obtention">{kamas(e.obtainCost)}</Fact>
+        <Fact label={`Gain niv. 100 (${mode})`} className={tone(e.gain100)}>{signed(e.gain100)}</Fact>
+        <Fact label="Marge minimale" className={tone(e.margin100)}>{e.margin100 != null ? `${fmt(e.margin100 * 100)} %` : '—'}</Fact>
+      </div>
+      {e.feed != null && <p className="mt-2 text-[12px] text-faint">Budget nourriture compté : {kamas(e.feed)}.</p>}
+
+      <div className="mt-5 space-y-4 text-[13px]">
+        <section>
+          <div className="mb-1 flex items-center">
+            <span className="label">Obtention</span>
+            <button type="button" className="btn ml-auto !px-2 !py-0.5 text-[12px]" onClick={onEdit}><Pencil size={12} />Modifier</button>
+          </div>
+          {c.obtainManual != null ? <p>Coût saisi : <b className="text-text">{kamas(c.obtainManual)}</b></p>
+            : res ? (
+              <p className="flex items-center gap-2"><ItemIcon src={res.img} size={22} />
+                <span><span className="text-text">{c.obtainQty} × {res.name}</span>
+                  <span className="text-faint"> · {rp != null ? `${kamas(rp)} l’unité` : 'prix HDV à saisir'}</span></span></p>
+            ) : <p className="text-faint">Pas encore renseignée.</p>}
+          {details.length > 0 && (
+            <ul className="mt-2 space-y-0.5 border-l-2 border-line pl-3 text-muted">
+              {details.map((x, i) => <li key={i}>{x}</li>)}
+            </ul>
+          )}
+        </section>
+        <Sources c={c} />
+      </div>
+
+      <div className="mt-5 flex items-center gap-2">
+        <a className="btn !py-1 text-[12px]" href={`https://huzounet.fr/market?server=${huzServer}&item=${c.itemId}`} target="_blank" rel="noopener noreferrer">
+          <ExternalLink size={12} />Fiche Huzounet</a>
+        <button type="button" className="btn btn-primary ml-auto" onClick={onClose}>Fermer</button>
+      </div>
+    </Modal>
   );
 }

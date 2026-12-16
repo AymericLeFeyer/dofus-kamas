@@ -22,22 +22,26 @@ export interface CandidateEval {
   obtainCost: number | null;
   /** Coût d'acquisition retenu : achat au niveau 1, ou obtention. */
   acquire: number | null;
-  /** Revente niveau 100 nette de taxe − acquisition (la nourriture n'est pas comptée : à juger soi-même). */
+  /** Budget max de nourriture du niveau 1 au 100 (Réglages, page Nourriture) ; null : pas de budget, nourriture non comptée. */
+  feed: number | null;
+  /** Revente niveau 100 nette de taxe − acquisition − budget nourriture : le gain au pire, si tout le budget part. */
   gain100: number | null;
+  /** Marge minimale : gain ÷ (acquisition + budget nourriture). */
   margin100: number | null;
 }
 
 /** Comment le familier est acquis : acheté au niveau 1 à l'HDV, ou obtenu (échange, succès…). */
 export type Acquisition = 'achat' | 'obtention';
 
-export function evalCandidate(c: PetCandidate, prices: Record<number, Price>, tax: number, mode: Acquisition): CandidateEval {
+export function evalCandidate(c: PetCandidate, prices: Record<number, Price>, tax: number, mode: Acquisition, feed: number | null): CandidateEval {
   const res = c.obtainItem != null ? prices[c.obtainItem]?.price ?? null : null;
   const obtainCost = c.obtainManual ?? (res != null ? res * c.obtainQty : null);
   const acquire = mode === 'obtention' ? obtainCost : c.price1;
-  const gain100 = c.price100 != null && acquire != null ? c.price100 * (1 - tax) - acquire : null;
+  const spent = acquire != null ? acquire + (feed ?? 0) : null;
+  const gain100 = c.price100 != null && spent != null ? c.price100 * (1 - tax) - spent : null;
   return {
-    obtainCost, acquire, gain100,
-    margin100: gain100 != null && acquire != null && acquire > 0 ? gain100 / acquire : null,
+    obtainCost, acquire, feed, gain100,
+    margin100: gain100 != null && spent != null && spent > 0 ? gain100 / spent : null,
   };
 }
 

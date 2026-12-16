@@ -12,6 +12,7 @@ import { HuzAllButton, HuzButton, priceOrigin } from '@/components/Huz';
 import { dateTimeFr, kamas, KAMA } from '@/lib/format';
 
 const PAGE = 150;
+type Sort = 'niveau' | 'xp' | 'cout';
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 /** Prix unitaire lisible : décimales sous 10 kamas. */
 const unit = (v: number) => (v < 10 ? fmt(v, v < 1 ? 2 : 1) + KAMA : kamas(v));
@@ -28,7 +29,7 @@ export function Pets() {
   const [limit, setLimit] = useState(PAGE);
   // tout afficher : sans pagination ni filtre « prix max sous 1 kama », pour relire tous les prix d'un coup
   const [everything, setEverything] = useState(false);
-  const [sort, setSort] = useState<'niveau' | 'cout'>(() => (localStorage.getItem('nourriture:tri') === 'cout' ? 'cout' : 'niveau'));
+  const [sort, setSort] = useState<Sort>(() => { const v = localStorage.getItem('nourriture:tri'); return v === 'cout' || v === 'xp' ? v : 'niveau'; });
   const s = meta.data?.settings; const d = pets.data;
   const hidden = useMemo(() => new Set(s?.petHidden ?? []), [s?.petHidden]);
 
@@ -46,11 +47,11 @@ export function Pets() {
       })
       .map((f) => { const hdv = f.item ? d.prices[f.item.id]?.price ?? null : null; return { ...f, cost100: hdv != null ? unitsTo100(f.xp) * hdv : null }; })
       // niveau décroissant, puis XP ; ou coût du niveau 100 croissant (prix HDV inconnu en dernier)
-      .sort((a, b) => (sort === 'cout' ? (a.cost100 ?? Infinity) - (b.cost100 ?? Infinity) : 0)
+      .sort((a, b) => (sort === 'cout' ? (a.cost100 ?? Infinity) - (b.cost100 ?? Infinity) : sort === 'xp' ? b.xp - a.xp : 0)
         || (b.item?.level ?? -1) - (a.item?.level ?? -1) || b.xp - a.xp || a.name.localeCompare(b.name, 'fr'));
   }, [d, s, q, hidden, onlyOk, showHidden, sort]);
   const shown = everything ? rows : rows.slice(0, limit);
-  const sortBy = (v: 'niveau' | 'cout') => { setSort(v); localStorage.setItem('nourriture:tri', v); };
+  const sortBy = (v: Sort) => { setSort(v); localStorage.setItem('nourriture:tri', v); };
   // trop chères : prix HDV connu à plus de 3 fois le prix max par unité (toutes, pas seulement celles affichées)
   const pricey = useMemo(() => (d && s ? d.foods.filter((f) => {
     if (!f.item || hidden.has(f.name)) return false;
@@ -118,7 +119,7 @@ export function Pets() {
                   <Th className="w-8 pl-4" />
                   <Th className="!text-left">Ressource</Th>
                   <Th onSort={() => sortBy('niveau')} sorted={sort === 'niveau' ? 'desc' : null} title="Trier par niveau (le plus haut d'abord)">Niveau</Th>
-                  <Th title="XP donnée au familier par unité">XP / unité</Th>
+                  <Th onSort={() => sortBy('xp')} sorted={sort === 'xp' ? 'desc' : null} title="XP donnée au familier par unité (clic : la plus forte d'abord)">XP / unité</Th>
                   <Th title="Unités pour monter du niveau 1 au niveau 100 avec cette seule ressource">Pour le niv. 100</Th>
                   <Th className="!text-hud" title="Au-dessus de ce prix unitaire, la Croquette enrichie (ou ton budget) revient moins cher">Prix max / unité</Th>
                   <Th title="Prix HDV actuel (saisi)">Prix HDV</Th>

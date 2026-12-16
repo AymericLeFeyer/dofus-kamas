@@ -11,6 +11,7 @@ import { useSavePrice } from '@/components/Gear';
 import { ItemIcon, Modal, NumInput, Th, Td } from '@/components/ui';
 import { kamas, kamasN } from '@/lib/format';
 import { HuzAllButton, HuzButton, priceOrigin } from '@/components/Huz';
+import { SellButton } from '@/components/Hdv';
 
 type Sort = 'gain' | 'marge' | 'ventes' | 'nom';
 const signed = (v: number | null) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${kamas(v)}`);
@@ -91,10 +92,13 @@ export function PetCandidatesPage() {
                   return (
                     <tr key={c.itemId} className="hover:bg-hud/[0.03]">
                       <Td className="pl-4 !text-left">
-                        <button type="button" className="flex items-center gap-2 font-sans text-text hover:text-hud" onClick={() => setCard(c.itemId)} title="Voir la fiche">
-                          <ItemIcon src={it?.img ?? ''} />
-                          <span className="block max-w-56 truncate">{it?.name ?? c.itemId}</span>
-                        </button>
+                        <span className="group flex items-center gap-1">
+                          <button type="button" className="flex items-center gap-2 font-sans text-text hover:text-hud" onClick={() => setCard(c.itemId)} title="Voir la fiche">
+                            <ItemIcon src={it?.img ?? ''} />
+                            <span className="block max-w-56 truncate">{it?.name ?? c.itemId}</span>
+                          </button>
+                          {it && <SellButton item={it} lot={1} hint={c.price100 != null ? { label: 'niv. 100', price: c.price100 } : null} className="opacity-0 group-hover:opacity-100 focus:opacity-100" />}
+                        </span>
                       </Td>
                       <Td className="w-28"><NumInput value={c.price1} placeholder="—" onCommit={(v) => save(c.itemId, { price1: v == null ? null : Math.round(v) })} /></Td>
                       <Td className="w-28"><NumInput value={c.price100} placeholder="—" onCommit={(v) => save(c.itemId, { price100: v == null ? null : Math.round(v) })} /></Td>
@@ -303,6 +307,7 @@ function PetCard({ c, e, mode, items, prices, huzServer, onEdit, onClose }: {
       <div className="mt-5 flex items-center gap-2">
         <a className="btn !py-1 text-[12px]" href={`https://huzounet.fr/market?server=${huzServer}&item=${c.itemId}`} target="_blank" rel="noopener noreferrer">
           <ExternalLink size={12} />Fiche Huzounet</a>
+        {it && <SellButton item={it} lot={1} label="Mettre en vente" className="!py-1 text-[12px]" hint={c.price100 != null ? { label: 'niv. 100', price: c.price100 } : null} />}
         <button type="button" className="btn btn-primary ml-auto" onClick={onClose}>Fermer</button>
       </div>
     </Modal>

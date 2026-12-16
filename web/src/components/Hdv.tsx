@@ -39,14 +39,21 @@ export const toLocalInput = (iso: string) => {
 };
 export const fromLocalInput = (v: string) => new Date(v).toISOString();
 
-/** Petit bouton « mettre en vente » d'une ligne d'objet. */
-export function SellButton({ item, className }: { item: Pick<Item, 'id' | 'name' | 'img'>; className?: string }) {
+/** Prix suggéré pour un lot, quand le Marché n'en a pas (ex. prix d'un familier au niveau 100). */
+export interface SellHint { label: string; price: number }
+
+/** Bouton « mettre en vente » d'un objet : petite étiquette, ou bouton avec texte si `label` est donné. */
+export function SellButton({ item, className, lot, hint, label }: {
+  item: Pick<Item, 'id' | 'name' | 'img'>; className?: string; lot?: number; hint?: SellHint | null; label?: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(true); }} title="Mettre en vente"
-        className={cx('shrink-0 rounded p-1 text-faint hover:bg-hud/10 hover:text-hud', className)}><Tag size={12} /></button>
-      {open && <SellModal item={item} onClose={() => setOpen(false)} />}
+      {label
+        ? <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(true); }} className={cx('btn', className)}><Tag size={12} />{label}</button>
+        : <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(true); }} title="Mettre en vente"
+            className={cx('shrink-0 rounded p-1 text-faint hover:bg-hud/10 hover:text-hud', className)}><Tag size={12} /></button>}
+      {open && <SellModal item={item} lot={lot} hint={hint} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -57,13 +64,13 @@ interface Line { lot: number; count: number | null; price: number | null }
  * Mise en vente : plusieurs lignes (lot, nombre de lots, prix du lot), ex. 14 lots de 100 + 3 lots de 1000.
  * Sans objet donné, on le cherche d'abord.
  */
-export function SellModal({ item: given, onClose }: { item?: Pick<Item, 'id' | 'name' | 'img'>; onClose: () => void }) {
+export function SellModal({ item: given, lot = 100, hint, onClose }: { item?: Pick<Item, 'id' | 'name' | 'img'>; lot?: number; hint?: SellHint | null; onClose: () => void }) {
   const refresh = useRefresh();
   const prices = usePrices();
   const [item, setItem] = useState(given ?? null);
   const [q, setQ] = useState('');
   const [res, setRes] = useState<Item[]>([]);
-  const [lines, setLines] = useState<Line[]>([{ lot: 100, count: 1, price: null }]);
+  const [lines, setLines] = useState<Line[]>([{ lot, count: 1, price: null }]);
   const [at, setAt] = useState(() => toLocalInput(new Date().toISOString()));
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -113,7 +120,7 @@ export function SellModal({ item: given, onClose }: { item?: Pick<Item, 'id' | '
                     </select>
                   </td>
                   <td className="py-1 pr-2"><NumInput value={l.count} min={1} className="!w-24" onCommit={(v) => set(i, { count: v == null ? null : Math.round(v) })} /></td>
-                  <td className="py-1 pr-2"><NumInput value={l.price} min={1} className="!w-32" placeholder={unit != null ? `marché : ${kamasN(unit * l.lot)}` : '—'}
+                  <td className="py-1 pr-2"><NumInput value={l.price} min={1} className="!w-32" placeholder={unit != null ? `marché : ${kamasN(unit * l.lot)}` : hint ? `${hint.label} : ${kamasN(hint.price * l.lot)}` : '—'}
                     onCommit={(v) => set(i, { price: v == null ? null : Math.round(v) })} /></td>
                   <td className="num py-1 text-right text-muted">{l.count && l.price ? kamas(l.count * l.price) : '—'}</td>
                   <td className="py-1 pl-2 text-right">{lines.length > 1 && <button type="button" className="text-faint hover:text-bad" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} title="Retirer la ligne"><X size={13} /></button>}</td>

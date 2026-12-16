@@ -98,3 +98,12 @@ test('équipements : suivi, modification partielle, brisages', async () => {
   await call('DELETE', '/api/gear/2469');
   assert.equal((await call('GET', '/api/gear')).breaks.length, 0);
 });
+
+test('candidats : l\'obtention lue sur DofusDB est rendue avec le candidat', async () => {
+  const sources = [{ kind: 'succes', id: 1, name: 'Succès inventé' }];
+  run(`INSERT INTO pet_candidates(item_id, added_at, sources) VALUES(519, '2026-01-01', ?)`, JSON.stringify(sources));
+  run(`INSERT INTO pet_candidates(item_id, added_at, sources) VALUES(16512, '2026-01-02', '[]')`);
+  const d = await call('GET', '/api/pets/candidates');
+  assert.deepEqual(d.candidates.find((c: { itemId: number }) => c.itemId === 519).sources, sources);
+  assert.deepEqual(d.candidates.find((c: { itemId: number }) => c.itemId === 16512).sources, []);
+});

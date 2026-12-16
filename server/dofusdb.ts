@@ -2,7 +2,8 @@
 import { all, get, run, tx, getSetting, setSetting } from './db.ts';
 import { DOFUSDB_URL } from './config.ts';
 import { classify, EKLAMES } from '../shared/drops.ts';
-import type { MonsterDrop } from '../shared/types.ts';
+import type { MonsterDrop, PetSource } from '../shared/types.ts';
+import { dofusRefs, type DofusRef } from '../shared/pets.ts';
 
 const PAGE = 50; // limite imposée par DofusDB
 const HEADERS = { 'user-agent': 'dofus-kamas (outil perso)', accept: 'application/json' };
@@ -220,4 +221,27 @@ export async function searchPets(q: string): Promise<number[]> {
   const page = await call('/items', [['name.fr[$regex]', escaped], ['name.fr[$options]', 'i'], ['typeId[$in][]', 18], ['typeId[$in][]', 121], ['$limit', 20]]);
   saveItems(page.data);
   return page.data.map((d) => d.id as number);
+}
+
+/** Monstres listés au plus pour un familier (certains tombent sur beaucoup de monstres). */
+const MAX_PET_MONSTERS = 10;
+
+/** Où obtenir un familier d'après sa fiche DofusDB : succès, quêtes et monstres qui le donnent. */
+export async function loadPetSources(itemId: number): Promise<PetSource[]> {
+  const it = (await call('/items', [['id', itemId], ['$limit', 1]])).data[0];
+  if (!it) return [];
+  const named = async (kind: PetSource['kind'], path: string, refs: DofusRef[]): Promise<PetSource[]> => {
+    const missing = refs.filter((r) => !r.name).map((r) => r.id);
+    const docs = new Map((missing.length ? await byIds(path, missing) : []).map((d) => [d.id as number, d]));
+    return refs.map((r) => {
+      const d = docs.get(r.id);
+      const detail = r.description ?? (fr(d?.description) || undefined);
+      return { kind, id: r.id, name: r.name ?? (fr(d?.name) || `#${r.id}`), ...(detail && { detail }) };
+    });
+  };
+  return [
+    ...await named('succes', '/achievements', dofusRefs(it.achievementsThatReward)),
+    ...await named('quete', '/quests', dofusRefs(it.questsThatReward)),
+    ...await named('monstre', '/monsters', dofusRefs(it.dropMonsterIds).slice(0, MAX_PET_MONSTERS)),
+  ];
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { maxUnitPrice, unitsTo100, PET_XP_100 } from '../shared/pets.ts';
+import { maxUnitPrice, unitsTo100, PET_XP_100, dofusRefs, sourceSummary } from '../shared/pets.ts';
 import { parsePetTable } from '../server/pets.ts';
 
 test('familiers : prix max par unité, limité par la croquette ou par le budget', () => {
@@ -21,20 +21,25 @@ test('familiers : lecture du tableau Jeuxonline', () => {
   assert.deepEqual(parsePetTable(html), [{ name: 'Estomac de Gliglidoudur', xp: 25.971 }, { name: "Langue d'Abra", xp: 0.138 }]);
 });
 
-test('candidats : nourriture la moins chère et gain de revente niveau 100', async () => {
-  const { cheapestXp, evalCandidate } = await import('../shared/pets.ts');
+test('candidats : gain de revente niveau 100', async () => {
+  const { evalCandidate } = await import('../shared/pets.ts');
   const P = (price: number) => ({ itemId: 0, price, sales30: null, at: '' });
-  const foods = [{ name: 'A', xp: 10, item: { id: 1, name: 'A', img: '', level: 1, typeName: '' } }, { name: 'B', xp: 2, item: { id: 2, name: 'B', img: '', level: 1, typeName: '' } }];
-  // croquette 40 kamas/XP ; A à 300 pour 10 XP = 30/XP ; B à 100 pour 2 XP = 50/XP
-  const x = cheapestXp(foods, { 1: P(300), 2: P(100) }, 20000);
-  assert.equal(x.name, 'A'); assert.equal(x.perXp, 30);
-  const c = { itemId: 9, addedAt: '', price1: 100000, price100: 8000000, obtainItem: 5, obtainQty: 100, obtainManual: null, useObtain: false, note: '' };
-  const feed = 30 * 196159;
-  const buy = evalCandidate(c, { 5: P(500) }, feed, 0.02);
+  const c = { itemId: 9, addedAt: '', price1: 100000, price100: 8000000, obtainItem: 5, obtainQty: 100, obtainManual: null, useObtain: false, note: '', sources: null };
+  const buy = evalCandidate(c, { 5: P(500) }, 0.02);
   assert.equal(buy.obtainCost, 50000);
   assert.equal(buy.acquire, 100000);
-  assert.equal(buy.gain100, 8000000 * 0.98 - 100000 - feed);
+  assert.equal(buy.gain100, 8000000 * 0.98 - 100000);
   assert.equal(buy.gainObtain1, 100000 * 0.98 - 50000);
-  const got = evalCandidate({ ...c, useObtain: true }, { 5: P(500) }, feed, 0.02);
+  const got = evalCandidate({ ...c, useObtain: true }, { 5: P(500) }, 0.02);
   assert.equal(got.acquire, 50000);
+});
+
+test('familiers : références DofusDB (identifiants seuls ou fiches) et résumé de l\'obtention', () => {
+  assert.deepEqual(dofusRefs([12, { id: 7, name: { fr: 'Succès inventé' }, description: { fr: 'Faire un truc' } }, { name: 'sans id' }, 'x']),
+    [{ id: 12 }, { id: 7, name: 'Succès inventé', description: 'Faire un truc' }]);
+  assert.deepEqual(dofusRefs(undefined), []);
+  assert.deepEqual(dofusRefs([{ id: 3, name: { fr: '' } }]), [{ id: 3 }]);
+  assert.equal(sourceSummary(null), '');
+  assert.equal(sourceSummary([]), '');
+  assert.equal(sourceSummary([{ kind: 'succes', id: 1, name: 'A' }, { kind: 'monstre', id: 2, name: 'B' }]), 'Succès : A (+1)');
 });

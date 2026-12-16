@@ -16,41 +16,62 @@ export function maxUnitPrice(xp: number, croquette: number, budget: number | nul
   return { max: limit === 'budget' ? byBudget! : byCroquette, byCroquette, byBudget, limit };
 }
 
-import type { PetCandidate, PetFood, Price } from './types.ts';
-
-/** Coût de l'XP le moins cher : la croquette, ou une ressource dont le prix HDV est connu. */
-export function cheapestXp(foods: PetFood[], prices: Record<number, Price>, croquette: number): { perXp: number; name: string; unit: number; xp: number } {
-  let best = { perXp: croquette / CROQUETTE_XP, name: 'Croquette enrichie', unit: croquette, xp: CROQUETTE_XP };
-  for (const f of foods) {
-    const p = f.item ? prices[f.item.id]?.price : null;
-    if (p != null && p > 0 && f.xp > 0 && p / f.xp < best.perXp) best = { perXp: p / f.xp, name: f.name, unit: p, xp: f.xp };
-  }
-  return best;
-}
+import type { PetCandidate, PetSource, Price } from './types.ts';
 
 export interface CandidateEval {
   obtainCost: number | null;
   /** Coût d'acquisition retenu (obtention ou achat niveau 1). */
   acquire: number | null;
-  feed: number;
-  /** Revente niveau 100 nette de taxe − acquisition − nourriture. */
+  /** Revente niveau 100 nette de taxe − acquisition (la nourriture n'est pas comptée : à juger soi-même). */
   gain100: number | null;
   margin100: number | null;
   /** Obtenir puis revendre niveau 1, sans le monter. */
   gainObtain1: number | null;
 }
 
-export function evalCandidate(c: PetCandidate, prices: Record<number, Price>, feed: number, tax: number): CandidateEval {
+export function evalCandidate(c: PetCandidate, prices: Record<number, Price>, tax: number): CandidateEval {
   const res = c.obtainItem != null ? prices[c.obtainItem]?.price ?? null : null;
   const obtainCost = c.obtainManual ?? (res != null ? res * c.obtainQty : null);
   const acquire = c.useObtain ? obtainCost : c.price1;
-  const gain100 = c.price100 != null && acquire != null ? c.price100 * (1 - tax) - acquire - feed : null;
+  const gain100 = c.price100 != null && acquire != null ? c.price100 * (1 - tax) - acquire : null;
   return {
-    obtainCost, acquire, feed, gain100,
-    margin100: gain100 != null && acquire != null && acquire + feed > 0 ? gain100 / (acquire + feed) : null,
+    obtainCost, acquire, gain100,
+    margin100: gain100 != null && acquire != null && acquire > 0 ? gain100 / acquire : null,
     gainObtain1: c.price1 != null && obtainCost != null ? c.price1 * (1 - tax) - obtainCost : null,
   };
 }
 
 /** Nombre d'unités pour monter du niveau 1 au niveau 100 avec cette seule ressource. */
 export const unitsTo100 = (xp: number) => (xp > 0 ? Math.ceil(PET_XP_100 / xp) : Infinity);
+
+/** Référence DofusDB lue dans une fiche : un identifiant seul, ou un objet avec son nom (et sa description). */
+export interface DofusRef { id: number; name?: string; description?: string }
+
+const text = (v: unknown): string | undefined => {
+  if (typeof v === 'string') return v || undefined;
+  if (v && typeof v === 'object') { const o = v as Record<string, unknown>; const t = o.fr ?? o.en; return typeof t === 'string' && t ? t : undefined; }
+  return undefined;
+};
+
+/** Lit un champ de fiche DofusDB (`achievementsThatReward`, `questsThatReward`, `dropMonsterIds`…) en références. */
+export function dofusRefs(v: unknown): DofusRef[] {
+  if (!Array.isArray(v)) return [];
+  const out: DofusRef[] = [];
+  for (const x of v) {
+    if (typeof x === 'number') { out.push({ id: x }); continue; }
+    if (!x || typeof x !== 'object') continue;
+    const o = x as Record<string, unknown>;
+    if (typeof o.id !== 'number') continue;
+    const name = text(o.name); const description = text(o.description);
+    out.push({ id: o.id, ...(name && { name }), ...(description && { description }) });
+  }
+  return out;
+}
+
+/** Résumé court de l'obtention, pour la liste. */
+export function sourceSummary(sources: PetSource[] | null): string {
+  if (!sources?.length) return '';
+  const label = { succes: 'Succès', quete: 'Quête', monstre: 'Drop' } as const;
+  const first = sources[0]!;
+  return `${label[first.kind]} : ${first.name}${sources.length > 1 ? ` (+${sources.length - 1})` : ''}`;
+}

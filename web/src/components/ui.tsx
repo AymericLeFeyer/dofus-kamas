@@ -5,26 +5,29 @@ import { Segmented, cx } from 'vibe-design';
 import { useMeta, useSaveSettings } from '@/lib/queries';
 import type { Settings } from '@shared/types.ts';
 
+/** Nombre affiché dans un champ : chiffres groupés par trois (« 849 998 »), virgule décimale. */
+const show = (v: number | null | undefined) => (v == null ? '' : v.toLocaleString('fr-FR', { maximumFractionDigits: 6 }));
+
 /** Champ numérique : on tape librement, la valeur part à la sortie du champ (ou Entrée) si elle a changé. */
 export function NumInput({ value, onCommit, placeholder, className, min = 0, step, title, disabled }: {
   value: number | null | undefined; onCommit: (v: number | null) => void; placeholder?: string; className?: string;
   min?: number; step?: number; title?: string; disabled?: boolean;
 }) {
-  const [draft, setDraft] = useState(value == null ? '' : String(value));
+  const [draft, setDraft] = useState(show(value));
   const focused = useRef(false);
   const v0 = value ?? null;
   // un rechargement des données ne doit pas effacer ce qu'on est en train de taper
-  useEffect(() => { if (!focused.current) setDraft(v0 == null ? '' : String(v0)); }, [v0]);
+  useEffect(() => { if (!focused.current) setDraft(show(v0)); }, [v0]);
   const commit = () => {
     const t = draft.trim().replace(/\s/g, '').replace(',', '.');
     const v = t === '' ? null : Number(t);
-    if (v !== null && (!Number.isFinite(v) || v < min)) { setDraft(value == null ? '' : String(value)); return; }
-    if (v !== (value ?? null)) onCommit(v);
+    if (v !== null && (!Number.isFinite(v) || v < min)) { setDraft(show(value)); return; }
+    if (v !== (value ?? null)) onCommit(v); else setDraft(show(value));
   };
   return (
     <input type="text" inputMode="decimal" value={draft} placeholder={placeholder} title={title} disabled={disabled} step={step}
       onChange={(e) => setDraft(e.target.value)} onBlur={() => { focused.current = false; commit(); }}
-      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setDraft(value == null ? '' : String(value)); } }}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setDraft(show(value)); } }}
       onFocus={(e) => { focused.current = true; e.target.select(); }}
       className={cx('cell', className)} />
   );

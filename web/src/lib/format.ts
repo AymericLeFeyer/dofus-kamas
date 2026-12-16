@@ -1,13 +1,10 @@
 // Mise en forme propre au farm : kamas, taux, dates.
 import { fmt } from 'vibe-design';
 
-/** « 2,42 M », « 9 742 », « 312 k ». */
+/** Montant complet, chiffres groupés par trois avec des espaces : « 2 815 000 », « 9 742 », « 4,5 ». */
 export function kamas(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return '—';
   const a = Math.abs(v);
-  if (a >= 1e9) return `${fmt(v / 1e9, 2)} G`;
-  if (a >= 1e6) return `${fmt(v / 1e6, 2)} M`;
-  if (a >= 1e5) return `${fmt(v / 1e3, 0)} k`;
   return fmt(v, a < 10 && a % 1 ? 1 : 0);
 }
 

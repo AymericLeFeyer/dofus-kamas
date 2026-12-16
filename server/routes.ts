@@ -2,11 +2,11 @@
 import { z } from 'zod';
 import { route, parse, bad, notFound } from './http.ts';
 import { all, get, run, tx, getSetting, setSetting, getSettings } from './db.ts';
-import { syncZones, syncState, loadZone, loadItems, searchItems, searchGear, loadRecipe, searchPets } from './dofusdb.ts';
+import { syncZones, syncState, loadZone, loadItems, searchItems, searchGear, loadRecipe, searchPets, loadPetSources } from './dofusdb.ts';
 import { doobData, refreshDoob } from './doob.ts';
 import { petRows, petState, refreshPets } from './pets.ts';
 import { huzPrices } from './huzounet.ts';
-import type { Break, Gear, GearData, PetData, PetCandidate, PetCandidates, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, HuzResult, ZoneDetail, ZoneSummary } from '../shared/types.ts';
+import type { Break, Gear, GearData, PetData, PetCandidate, PetCandidates, PetSource, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, HuzResult, ZoneDetail, ZoneSummary } from '../shared/types.ts';
 import { zoneRates } from '../shared/farm.ts';
 import { dropsForZone, eklameFor } from '../shared/drops.ts';
 
@@ -448,11 +448,23 @@ route('POST', '/api/pets/refresh', async () => { await refreshPets(); return pet
 const toCandidate = (r: Record<string, unknown>): PetCandidate => ({
   itemId: r.item_id as number, addedAt: r.added_at as string, price1: (r.price1 as number | null) ?? null, price100: (r.price100 as number | null) ?? null,
   obtainItem: (r.obtain_item as number | null) ?? null, obtainQty: r.obtain_qty as number, obtainManual: (r.obtain_manual as number | null) ?? null,
-  useObtain: !!r.use_obtain, note: r.note as string,
+  useObtain: !!r.use_obtain, note: r.note as string, sources: r.sources ? JSON.parse(r.sources as string) as PetSource[] : null,
 });
+
+/** Lecture de l'obtention en cours ou ratée récemment (10 min entre deux tentatives), par familier. */
+const sourceTries = new Map<number, number>();
+async function fetchSources(itemId: number): Promise<void> {
+  const last = sourceTries.get(itemId);
+  if (last && Date.now() - last < 10 * 60_000) return;
+  sourceTries.set(itemId, Date.now());
+  const sources = await loadPetSources(itemId);
+  run('UPDATE pet_candidates SET sources=? WHERE item_id=?', JSON.stringify(sources), itemId);
+  sourceTries.delete(itemId);
+}
 
 route('GET', '/api/pets/candidates', (): PetCandidates => {
   const candidates = all('SELECT * FROM pet_candidates ORDER BY added_at DESC').map(toCandidate);
+  for (const c of candidates) if (!c.sources) fetchSources(c.itemId).catch(() => {});
   const ids = new Set<number>();
   for (const c of candidates) { ids.add(c.itemId); if (c.obtainItem != null) ids.add(c.obtainItem); }
   const items: Record<number, Item> = {};
@@ -469,6 +481,7 @@ route('POST', '/api/pets/candidates', async ({ body }) => {
   const itemId = id(body.itemId);
   await loadItems([itemId]);
   run('INSERT INTO pet_candidates(item_id, added_at) VALUES(?,?) ON CONFLICT(item_id) DO NOTHING', itemId, new Date().toISOString());
+  await fetchSources(itemId).catch(() => {});
   return { ok: true };
 });
 

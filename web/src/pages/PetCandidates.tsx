@@ -1,11 +1,11 @@
-// Familiers candidats : vaut-il le coup d'acheter (ou d'obtenir) un familier, le monter au niveau 100 et le revendre ?
+// Familiers candidats : prix d'achat (ou d'obtention) d'un familier face à sa revente au niveau 100 ; la nourriture est jugée à part.
 import { useEffect, useMemo, useState } from 'react';
 import { Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader, Panel, Empty, Segmented, cx, fmt } from 'vibe-design';
-import { useMeta, usePetCandidates, usePets, useRefresh } from '@/lib/queries';
+import { useMeta, usePetCandidates, useRefresh } from '@/lib/queries';
 import { api } from '@/lib/api';
-import { PET_XP_100, cheapestXp, evalCandidate, type CandidateEval } from '@shared/pets.ts';
+import { evalCandidate, sourceSummary, type CandidateEval } from '@shared/pets.ts';
 import type { Item, PetCandidate, Price } from '@shared/types.ts';
 import { useSavePrice } from '@/components/Gear';
 import { ItemIcon, NumInput, Th, Td } from '@/components/ui';
@@ -19,7 +19,6 @@ const tone = (v: number | null) => (v == null ? '' : v >= 0 ? 'text-good' : 'tex
 export function PetCandidatesPage() {
   const meta = useMeta();
   const cand = usePetCandidates();
-  const pets = usePets();
   const refresh = useRefresh();
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem('candidats:sort') as Sort) || 'gain');
   const [obtain, setObtain] = useState<number | null>(null);
@@ -33,16 +32,13 @@ export function PetCandidatesPage() {
     await api(`/api/pets/candidates/${c.itemId}`, 'DELETE'); refresh();
   };
 
-  // nourriture : l'XP la moins chère (croquette ou ressource dont le prix HDV est saisi dans Nourriture)
-  const xp = useMemo(() => (s && pets.data ? cheapestXp(pets.data.foods, pets.data.prices, s.petCroquette) : null), [s, pets.data]);
-  const feed = xp ? xp.perXp * PET_XP_100 : 0;
   const rows = useMemo(() => {
     if (!d || !s) return [];
-    const list = d.candidates.map((c) => ({ c, e: evalCandidate(c, d.prices, feed, s.hdvTax) }));
+    const list = d.candidates.map((c) => ({ c, e: evalCandidate(c, d.prices, s.hdvTax) }));
     const name = (c: PetCandidate) => d.items[c.itemId]?.name ?? '';
     const key = (r: { c: PetCandidate; e: CandidateEval }) => (sort === 'marge' ? r.e.margin100 : r.e.gain100) ?? -Infinity;
     return list.sort((a, b) => (sort === 'nom' ? name(a.c).localeCompare(name(b.c), 'fr') : key(b) - key(a)) || name(a.c).localeCompare(name(b.c), 'fr'));
-  }, [d, s, feed, sort]);
+  }, [d, s, sort]);
   if (!s || !d) return null;
   const editing = d.candidates.find((c) => c.itemId === obtain);
 
@@ -55,13 +51,6 @@ export function PetCandidatesPage() {
         <PetSearch onAdded={() => refresh()} />
       </>} />
 
-      {xp && (
-        <p className="text-[13px] text-muted">
-          Nourriture du niveau 1 au 100 : <b className="text-text">{kamas(feed)}</b> avec l’XP la moins chère,{' '}
-          <span className="text-text">{xp.name}</span> à {fmt(xp.perXp, 2)} kamas / XP
-          {xp.name === 'Croquette enrichie' && ' (saisis des prix HDV dans Nourriture pour trouver moins cher)'}.
-        </p>
-      )}
 
       {!rows.length ? <Empty>Ajoute un familier avec la recherche en haut à droite.</Empty> : (
         <Panel className="!px-0">
@@ -74,8 +63,7 @@ export function PetCandidatesPage() {
                   <Th title="Prix HDV au niveau 100">Prix niv. 100</Th>
                   <Th title="Coût pour l'obtenir (ressource × quantité au prix HDV, ou coût saisi)">Obtention</Th>
                   <Th title="Coché : le calcul part de l'obtention (une seule fois par compte) au lieu de l'achat au niveau 1">Obtenu</Th>
-                  <Th title="Niveau 1 → 100 avec l'XP la moins chère">Nourriture</Th>
-                  <Th title={`Prix niv. 100 − taxe (${fmt(s.hdvTax * 100)} %) − acquisition − nourriture`}>Gain niv. 100</Th>
+                  <Th title={`Prix niv. 100 − taxe (${fmt(s.hdvTax * 100)} %) − acquisition (nourriture non comptée)`}>Gain niv. 100</Th>
                   <Th>Marge</Th>
                   <Th title="Obtenir le familier et le revendre au niveau 1, sans le monter">Obtenir → revendre niv. 1</Th>
                   <Th className="pr-4" />
@@ -90,7 +78,7 @@ export function PetCandidatesPage() {
                         <span className="flex items-center gap-2 font-sans">
                           <ItemIcon src={it?.img ?? ''} />
                           <span className="min-w-0"><span className="block max-w-56 truncate text-text">{it?.name ?? c.itemId}</span>
-                            <span className="block max-w-56 truncate text-[11px] text-faint">{c.note || it?.typeName}</span></span>
+                            <span className="block max-w-56 truncate text-[11px] text-faint" title={c.sources?.map((x) => x.name).join(', ') || undefined}>{c.note || sourceSummary(c.sources) || it?.typeName}</span></span>
                         </span>
                       </Td>
                       <Td className="w-28"><NumInput value={c.price1} placeholder="—" onCommit={(v) => save(c.itemId, { price1: v == null ? null : Math.round(v) })} /></Td>
@@ -102,7 +90,6 @@ export function PetCandidatesPage() {
                         </button>
                       </Td>
                       <Td><input type="checkbox" checked={c.useObtain} onChange={(ev) => save(c.itemId, { useObtain: ev.target.checked })} /></Td>
-                      <Td className="text-muted">{kamas(e.feed)}</Td>
                       <Td className={cx('font-semibold', tone(e.gain100))}>{signed(e.gain100)}</Td>
                       <Td className={tone(e.margin100)}>{e.margin100 != null ? `${fmt(e.margin100 * 100)} %` : '—'}</Td>
                       <Td className={tone(e.gainObtain1)}>{signed(e.gainObtain1)}</Td>
@@ -204,6 +191,7 @@ function ObtainModal({ c, items, prices, onSave, onClose }: {
             <label className="flex flex-col gap-1"><span className="label">Ou coût saisi</span>
               <NumInput value={c.obtainManual} placeholder={rp != null ? kamas(rp * c.obtainQty) : '—'} onCommit={(v) => onSave({ obtainManual: v == null ? null : Math.round(v) })} /></label>
           </div>
+          <Sources c={c} />
           <label className="flex flex-col gap-1"><span className="label">Succès requis, remarques</span>
             <input value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== c.note && onSave({ note })} maxLength={500} placeholder="ex. succès « … »" className="!py-1 text-[13px]" /></label>
         </div>
@@ -213,3 +201,24 @@ function ObtainModal({ c, items, prices, onSave, onClose }: {
   );
 }
 
+const KIND = { succes: 'Succès', quete: 'Quête', monstre: 'Drop' } as const;
+
+/** Obtention d'après DofusDB : succès, quêtes et monstres qui donnent le familier. */
+function Sources({ c }: { c: PetCandidate }) {
+  return (
+    <div>
+      <div className="label mb-1">D’après DofusDB</div>
+      {c.sources == null ? <p className="text-[13px] text-faint">Lecture en cours…</p>
+        : !c.sources.length ? <p className="text-[13px] text-faint">Aucun succès, quête ni monstre renseigné.</p> : (
+          <ul className="space-y-1 text-[13px]">
+            {c.sources.map((x) => (
+              <li key={`${x.kind}-${x.id}`}>
+                <span className="text-faint">{KIND[x.kind]} · </span><span className="text-text">{x.name}</span>
+                {x.detail && <span className="block text-[11px] text-faint">{x.detail}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+    </div>
+  );
+}

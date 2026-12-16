@@ -200,7 +200,12 @@ export interface PetCandidate {
   useObtain: boolean;
   /** Succès requis, remarques. */
   note: string;
+  /** D'où vient le familier selon DofusDB (null : pas encore lu). */
+  sources: PetSource[] | null;
 }
+
+/** Une façon d'obtenir un familier d'après DofusDB : succès, quête ou monstre qui le donne. */
+export interface PetSource { kind: 'succes' | 'quete' | 'monstre'; id: number; name: string; detail?: string }
 
 export interface PetCandidates { candidates: PetCandidate[]; items: Record<number, Item>; prices: Record<number, Price> }
 

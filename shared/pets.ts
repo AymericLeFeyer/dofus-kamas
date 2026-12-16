@@ -20,24 +20,24 @@ import type { PetCandidate, PetSource, Price } from './types.ts';
 
 export interface CandidateEval {
   obtainCost: number | null;
-  /** Coût d'acquisition retenu (obtention ou achat niveau 1). */
+  /** Coût d'acquisition retenu : achat au niveau 1, ou obtention. */
   acquire: number | null;
   /** Revente niveau 100 nette de taxe − acquisition (la nourriture n'est pas comptée : à juger soi-même). */
   gain100: number | null;
   margin100: number | null;
-  /** Obtenir puis revendre niveau 1, sans le monter. */
-  gainObtain1: number | null;
 }
 
-export function evalCandidate(c: PetCandidate, prices: Record<number, Price>, tax: number): CandidateEval {
+/** Comment le familier est acquis : acheté au niveau 1 à l'HDV, ou obtenu (échange, succès…). */
+export type Acquisition = 'achat' | 'obtention';
+
+export function evalCandidate(c: PetCandidate, prices: Record<number, Price>, tax: number, mode: Acquisition): CandidateEval {
   const res = c.obtainItem != null ? prices[c.obtainItem]?.price ?? null : null;
   const obtainCost = c.obtainManual ?? (res != null ? res * c.obtainQty : null);
-  const acquire = c.useObtain ? obtainCost : c.price1;
+  const acquire = mode === 'obtention' ? obtainCost : c.price1;
   const gain100 = c.price100 != null && acquire != null ? c.price100 * (1 - tax) - acquire : null;
   return {
     obtainCost, acquire, gain100,
     margin100: gain100 != null && acquire != null && acquire > 0 ? gain100 / acquire : null,
-    gainObtain1: c.price1 != null && obtainCost != null ? c.price1 * (1 - tax) - obtainCost : null,
   };
 }
 

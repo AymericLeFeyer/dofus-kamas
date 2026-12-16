@@ -25,12 +25,11 @@ test('candidats : gain de revente niveau 100', async () => {
   const { evalCandidate } = await import('../shared/pets.ts');
   const P = (price: number) => ({ itemId: 0, price, sales30: null, at: '' });
   const c = { itemId: 9, addedAt: '', price1: 100000, price100: 8000000, sales30: null, obtainItem: 5, obtainQty: 100, obtainManual: null, useObtain: false, note: '', sources: null };
-  const buy = evalCandidate(c, { 5: P(500) }, 0.02);
+  const buy = evalCandidate(c, { 5: P(500) }, 0.02, 'achat');
   assert.equal(buy.obtainCost, 50000);
   assert.equal(buy.acquire, 100000);
   assert.equal(buy.gain100, 8000000 * 0.98 - 100000);
-  assert.equal(buy.gainObtain1, 100000 * 0.98 - 50000);
-  const got = evalCandidate({ ...c, useObtain: true }, { 5: P(500) }, 0.02);
+  const got = evalCandidate(c, { 5: P(500) }, 0.02, 'obtention');
   assert.equal(got.acquire, 50000);
 });
 

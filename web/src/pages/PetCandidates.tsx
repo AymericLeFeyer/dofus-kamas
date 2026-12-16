@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { PageHeader, Panel, Empty, Segmented, cx, fmt } from 'vibe-design';
 import { useMeta, usePetCandidates, useRefresh } from '@/lib/queries';
 import { api } from '@/lib/api';
-import { evalCandidate, sourceSummary, type CandidateEval } from '@shared/pets.ts';
+import { evalCandidate, sourceSummary, type Acquisition, type CandidateEval } from '@shared/pets.ts';
 import type { Item, PetCandidate, Price } from '@shared/types.ts';
 import { useSavePrice } from '@/components/Gear';
 import { ItemIcon, NumInput, Th, Td } from '@/components/ui';
@@ -21,6 +21,7 @@ export function PetCandidatesPage() {
   const cand = usePetCandidates();
   const refresh = useRefresh();
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem('candidats:sort') as Sort) || 'gain');
+  const [mode, setMode] = useState<Acquisition>(() => (localStorage.getItem('candidats:mode') as Acquisition) || 'achat');
   const [obtain, setObtain] = useState<number | null>(null);
   const s = meta.data?.settings; const d = cand.data;
 
@@ -34,17 +35,19 @@ export function PetCandidatesPage() {
 
   const rows = useMemo(() => {
     if (!d || !s) return [];
-    const list = d.candidates.map((c) => ({ c, e: evalCandidate(c, d.prices, s.hdvTax) }));
+    const list = d.candidates.map((c) => ({ c, e: evalCandidate(c, d.prices, s.hdvTax, mode) }));
     const name = (c: PetCandidate) => d.items[c.itemId]?.name ?? '';
     const key = (r: { c: PetCandidate; e: CandidateEval }) => (sort === 'marge' ? r.e.margin100 : sort === 'ventes' ? r.c.sales30 : r.e.gain100) ?? -Infinity;
     return list.sort((a, b) => (sort === 'nom' ? name(a.c).localeCompare(name(b.c), 'fr') : key(b) - key(a)) || name(a.c).localeCompare(name(b.c), 'fr'));
-  }, [d, s, sort]);
+  }, [d, s, sort, mode]);
   if (!s || !d) return null;
   const editing = d.candidates.find((c) => c.itemId === obtain);
 
   return (
     <div className="space-y-4">
       <PageHeader title="Candidats" right={<>
+        <Segmented label="Acquisition" size="md" value={mode} onChange={(v) => { setMode(v); localStorage.setItem('candidats:mode', v); }}
+          options={[{ value: 'achat', label: 'Achat' }, { value: 'obtention', label: 'Obtention' }]} />
         <Segmented label="Trier par" size="md" value={sort} onChange={(v) => { setSort(v); localStorage.setItem('candidats:sort', v); }}
           options={[{ value: 'gain', label: 'Gain' }, { value: 'marge', label: 'Marge %' }, { value: 'ventes', label: 'Ventes' }, { value: 'nom', label: 'Nom' }]} />
         <HuzAllButton ids={d.candidates.flatMap((c) => (c.obtainItem != null ? [c.obtainItem] : []))} label="Prix des ressources" />
@@ -62,11 +65,9 @@ export function PetCandidatesPage() {
                   <Th title="Prix HDV au niveau 1">Prix niv. 1</Th>
                   <Th title="Prix HDV au niveau 100">Prix niv. 100</Th>
                   <Th title="Nombre vendu à l'HDV sur 30 jours : la demande, pour savoir si la revente se fera">Ventes 30 j</Th>
-                  <Th title="Coût pour l'obtenir (ressource × quantité au prix HDV, ou coût saisi)">Obtention</Th>
-                  <Th title="Coché : le calcul part de l'obtention (une seule fois par compte) au lieu de l'achat au niveau 1">Obtenu</Th>
-                  <Th title={`Prix niv. 100 − taxe (${fmt(s.hdvTax * 100)} %) − acquisition (nourriture non comptée)`}>Gain niv. 100</Th>
-                  <Th>Marge</Th>
-                  <Th title="Obtenir le familier et le revendre au niveau 1, sans le monter">Obtenir → revendre niv. 1</Th>
+                  <Th title="Coût pour l'obtenir (ressource × quantité au prix HDV, ou coût saisi) ; le détail est dans l'infobulle">Obtention</Th>
+                  <Th title={`Prix niv. 100 − taxe (${fmt(s.hdvTax * 100)} %) − ${mode === 'achat' ? 'prix niv. 1' : 'obtention'} (nourriture non comptée)`}>Gain niv. 100</Th>
+                  <Th title={`Gain ÷ ${mode === 'achat' ? 'prix niv. 1' : 'obtention'}`}>Marge</Th>
                   <Th className="pr-4" />
                 </tr>
               </thead>
@@ -86,15 +87,14 @@ export function PetCandidatesPage() {
                       <Td className="w-28"><NumInput value={c.price100} placeholder="—" onCommit={(v) => save(c.itemId, { price100: v == null ? null : Math.round(v) })} /></Td>
                       <Td className="w-24"><NumInput value={c.sales30} placeholder="—" onCommit={(v) => save(c.itemId, { sales30: v == null ? null : Math.round(v) })} /></Td>
                       <Td>
-                        <button type="button" className="text-right hover:text-hud" onClick={() => setObtain(c.itemId)} title="Modifier l'obtention">
-                          <span className="block">{e.obtainCost != null ? kamas(e.obtainCost) : <span className="text-faint">à saisir</span>}</span>
-                          <span className="block text-[11px] text-faint">{c.obtainManual != null ? 'coût saisi' : res ? `${c.obtainQty} × ${res.name}` : ''}</span>
+                        <button type="button" className={cx('text-right hover:text-hud', mode === 'obtention' ? 'text-text' : 'text-muted')} onClick={() => setObtain(c.itemId)}
+                          title={[c.obtainManual != null ? 'Coût saisi' : res ? `${c.obtainQty} × ${res.name}${d.prices[res.id]?.price != null ? ` à ${kamas(d.prices[res.id]!.price!)}` : ' (prix HDV à saisir)'}` : 'Aucune ressource',
+                            c.note, 'Clic : modifier l\'obtention'].filter(Boolean).join('\n')}>
+                          {e.obtainCost != null ? kamas(e.obtainCost) : <span className="text-faint">à saisir</span>}
                         </button>
                       </Td>
-                      <Td><input type="checkbox" checked={c.useObtain} onChange={(ev) => save(c.itemId, { useObtain: ev.target.checked })} /></Td>
                       <Td className={cx('font-semibold', tone(e.gain100))}>{signed(e.gain100)}</Td>
                       <Td className={tone(e.margin100)}>{e.margin100 != null ? `${fmt(e.margin100 * 100)} %` : '—'}</Td>
-                      <Td className={tone(e.gainObtain1)}>{signed(e.gainObtain1)}</Td>
                       <Td className="pr-4"><button type="button" className="text-faint hover:text-bad" onClick={() => remove(c)} title="Retirer"><Trash2 size={13} /></button></Td>
                     </tr>
                   );

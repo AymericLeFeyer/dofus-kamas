@@ -5,7 +5,7 @@ import { all, get, run, tx, getSetting, setSetting, getSettings } from './db.ts'
 import { syncZones, syncState, loadZone, loadItems, searchItems, searchGear, loadRecipe, searchPets, loadPetSources } from './dofusdb.ts';
 import { doobData, refreshDoob } from './doob.ts';
 import { petRows, petState, refreshPets } from './pets.ts';
-import { huzPrices } from './huzounet.ts';
+import { huzPrices, huzExchange, exchangeNote } from './huzounet.ts';
 import type { Break, Gear, GearData, PetData, PetCandidate, PetCandidates, PetSource, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, HuzResult, ZoneDetail, ZoneSummary } from '../shared/types.ts';
 import { zoneRates } from '../shared/farm.ts';
 import { dropsForZone, eklameFor } from '../shared/drops.ts';
@@ -378,7 +378,7 @@ const GearPatch = z.object({
 
 route('PUT', '/api/gear/:id', ({ params, body }) => {
   const itemId = id(params.id);
-  if (!get('SELECT 1 FROM gear WHERE item_id=?', itemId)) notFound();
+  if (!get('SELECT 1 FROM gear WHERE item_id=?', itemId)) throw notFound();
   const p = parse(GearPatch, body);
   const cols = { craftManual: 'craft_manual', fmCost: 'fm_cost', fmPrice: 'fm_price', note: 'note' } as const;
   for (const [k, col] of Object.entries(cols)) {
@@ -409,7 +409,7 @@ const BreakShape = {
 
 route('POST', '/api/breaks', ({ body }) => {
   const b = parse(z.object(BreakShape).partial({ at: true, qty: true, cost: true, note: true }), body);
-  if (!get('SELECT 1 FROM gear WHERE item_id=?', b.itemId)) bad('Équipement non suivi');
+  if (!get('SELECT 1 FROM gear WHERE item_id=?', b.itemId)) throw bad('Équipement non suivi');
   const r = run('INSERT INTO breaks(item_id, at, coef, runes, qty, cost, note) VALUES(?,?,?,?,?,?,?)',
     b.itemId, b.at ?? new Date().toISOString(), b.coef, b.runes, b.qty ?? 1, b.cost ?? null, b.note ?? '');
   return { id: Number(r.lastInsertRowid) };
@@ -417,7 +417,7 @@ route('POST', '/api/breaks', ({ body }) => {
 
 route('PUT', '/api/breaks/:id', ({ params, body }) => {
   const bid = id(params.id);
-  if (!get('SELECT 1 FROM breaks WHERE id=?', bid)) notFound();
+  if (!get('SELECT 1 FROM breaks WHERE id=?', bid)) throw notFound();
   const p = parse(z.object(BreakShape).omit({ itemId: true }).partial(), body);
   for (const [k, v] of Object.entries(p)) if (v !== undefined) run(`UPDATE breaks SET ${k}=? WHERE id=?`, v, bid);
   return { ok: true };
@@ -497,7 +497,7 @@ const CandidatePatch = z.object({
 
 route('PUT', '/api/pets/candidates/:id', async ({ params, body }) => {
   const itemId = id(params.id);
-  if (!get('SELECT 1 FROM pet_candidates WHERE item_id=?', itemId)) notFound();
+  if (!get('SELECT 1 FROM pet_candidates WHERE item_id=?', itemId)) throw notFound();
   const p = parse(CandidatePatch, body);
   if (p.obtainItem) await loadItems([p.obtainItem]);
   const cols = { price1: 'price1', price100: 'price100', obtainItem: 'obtain_item', obtainQty: 'obtain_qty', obtainManual: 'obtain_manual', useObtain: 'use_obtain', note: 'note' } as const;
@@ -506,6 +506,24 @@ route('PUT', '/api/pets/candidates/:id', async ({ params, body }) => {
     if (v !== undefined) run(`UPDATE pet_candidates SET ${col}=? WHERE item_id=?`, typeof v === 'boolean' ? Number(v) : v, itemId);
   }
   return { ok: true };
+});
+
+/**
+ * Obtention depuis la fiche catalogue Huzounet (au clic) : la première ressource de l'échange et sa quantité,
+ * et le détail (PNJ, position, conditions) dans la note. Une note déjà saisie est gardée, le détail lui est ajouté.
+ */
+route('POST', '/api/pets/candidates/:id/huzounet', async ({ params }) => {
+  const itemId = id(params.id);
+  const row = get<{ note: string }>('SELECT note FROM pet_candidates WHERE item_id=?', itemId);
+  if (!row) throw notFound();
+  const ex = await huzExchange(getSettings().huzServer, itemId);
+  if (!ex) return { found: false };
+  const first = ex.ingredients[0]!;
+  await loadItems(ex.ingredients.map((i) => i.id));
+  const detail = exchangeNote(ex);
+  const note = !row.note.trim() || row.note.includes(detail) ? detail : `${row.note.trim()} · ${detail}`;
+  run('UPDATE pet_candidates SET obtain_item=?, obtain_qty=?, note=? WHERE item_id=?', first.id, first.quantity, note.slice(0, 500), itemId);
+  return { found: true, ingredients: ex.ingredients.length };
 });
 
 route('DELETE', '/api/pets/candidates/:id', ({ params }) => { run('DELETE FROM pet_candidates WHERE item_id=?', id(params.id)); return { ok: true }; });

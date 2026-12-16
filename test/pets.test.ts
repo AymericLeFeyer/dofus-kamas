@@ -43,3 +43,16 @@ test('familiers : références DofusDB (identifiants seuls ou fiches) et résum�
   assert.equal(sourceSummary([]), '');
   assert.equal(sourceSummary([{ kind: 'succes', id: 1, name: 'A' }, { kind: 'monstre', id: 2, name: 'B' }]), 'Succès : A (+1)');
 });
+
+test('candidats : échange lu sur la fiche Huzounet et note de l\'obtention', async () => {
+  const { parseExchange, exchangeNote } = await import('../server/huzounet.ts');
+  const ex = parseExchange({ exchange: {
+    npc: 'PNJ inventé', location: '[1,2] (Boutique)', requirements: 'Condition : niveau 10.', oncePerCharacter: true,
+    ingredients: [{ id: 5, name: 'Ressource A', quantity: 50, tradable: false }, { id: 6, name: 'Ressource B', quantity: 3 }, { name: 'sans id', quantity: 1 }],
+  } });
+  assert.deepEqual(ex?.ingredients, [{ id: 5, name: 'Ressource A', quantity: 50, tradable: false }, { id: 6, name: 'Ressource B', quantity: 3, tradable: true }]);
+  assert.equal(exchangeNote(ex!), 'PNJ inventé [1,2] (Boutique) · 50 × Ressource A (non échangeable) + 3 × Ressource B · Condition : niveau 10. · Une fois par personnage.');
+  assert.equal(parseExchange({ exchange: null }), null);
+  assert.equal(parseExchange({ exchange: { npc: 'x', ingredients: [] } }), null);
+  assert.equal(parseExchange(null), null);
+});

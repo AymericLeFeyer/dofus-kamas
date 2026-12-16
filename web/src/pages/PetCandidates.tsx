@@ -1,6 +1,6 @@
 // Familiers candidats : prix d'achat (ou d'obtention) d'un familier face à sa revente au niveau 100 ; la nourriture est jugée à part.
 import { useEffect, useMemo, useState } from 'react';
-import { Search, Trash2, X } from 'lucide-react';
+import { Download, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader, Panel, Empty, Segmented, cx, fmt } from 'vibe-design';
 import { useMeta, usePetCandidates, useRefresh } from '@/lib/queries';
@@ -143,6 +143,18 @@ function ObtainModal({ c, items, prices, onSave, onClose }: {
   const [q, setQ] = useState('');
   const [res, setRes] = useState<Item[]>([]);
   const [note, setNote] = useState(c.note);
+  useEffect(() => setNote(c.note), [c.note]);
+  const refresh = useRefresh();
+  const [huzBusy, setHuzBusy] = useState(false);
+  const fromHuz = async () => {
+    setHuzBusy(true);
+    try {
+      const r = await api<{ found: boolean; ingredients?: number }>(`/api/pets/candidates/${c.itemId}/huzounet`, 'POST');
+      refresh();
+      if (!r.found) toast.message('Pas d’échange pour ce familier sur Huzounet.');
+      else toast.success(r.ingredients && r.ingredients > 1 ? `Obtention remplie : ${r.ingredients} ressources, seule la première est comptée (détail dans la note).` : 'Obtention remplie depuis Huzounet.');
+    } catch (e) { toast.error((e as Error).message); } finally { setHuzBusy(false); }
+  };
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc);
@@ -163,7 +175,13 @@ function ObtainModal({ c, items, prices, onSave, onClose }: {
         </div>
         <div className="space-y-3">
           <div>
-            <div className="label mb-1">Ressource à échanger</div>
+            <div className="mb-1 flex items-center">
+              <span className="label">Ressource à échanger</span>
+              <button type="button" className="btn ml-auto !px-2 !py-0.5 text-[12px]" disabled={huzBusy} onClick={fromHuz}
+                title="Lire l'échange (PNJ, ressource, quantité, conditions) sur la fiche Huzounet de ce familier">
+                <Download size={12} />Remplir depuis Huzounet
+              </button>
+            </div>
             {r && (
               <div className="mb-2 flex items-center gap-2 text-sm">
                 <ItemIcon src={r.img} size={24} /><span className="text-text">{r.name}</span>

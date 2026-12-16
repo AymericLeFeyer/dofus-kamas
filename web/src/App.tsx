@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useParams } from 'react-router';
 import { Layout } from './components/Layout';
 import { Zones } from './pages/Zones';
 import { Zone } from './pages/Zone';
@@ -7,19 +7,35 @@ import { Prices } from './pages/Prices';
 import { Live } from './pages/Live';
 import { SettingsPage } from './pages/SettingsPage';
 import { HistoryPage } from './pages/HistoryPage';
+import { Breaking } from './pages/Breaking';
+import { CraftFm } from './pages/CraftFm';
+
+/** Anciennes adresses (avant les sections Farm / Équipements / Divers). */
+function OldZone() { return <Navigate to={`/farm/zones/${useParams().id}`} replace />; }
 
 export function App() {
   return (
     <Layout>
       <Routes>
-        <Route path="/" element={<Zones />} />
-        <Route path="/zones/:id" element={<Zone />} />
-        <Route path="/classement" element={<Ranking />} />
-        <Route path="/prix" element={<Prices />} />
-        <Route path="/historique" element={<HistoryPage />} />
-        <Route path="/session" element={<Live />} />
+        <Route path="/" element={<Navigate to="/farm/zones" replace />} />
+        <Route path="/farm" element={<Navigate to="/farm/zones" replace />} />
+        <Route path="/farm/zones" element={<Zones />} />
+        <Route path="/farm/zones/:id" element={<Zone />} />
+        <Route path="/farm/classement" element={<Ranking />} />
+        <Route path="/farm/historique" element={<HistoryPage />} />
+        <Route path="/farm/session" element={<Live />} />
+        <Route path="/equipements" element={<Navigate to="/equipements/brisage" replace />} />
+        <Route path="/equipements/brisage" element={<Breaking />} />
+        <Route path="/equipements/craft-fm" element={<CraftFm />} />
+        <Route path="/divers" element={<Navigate to="/divers/prix" replace />} />
+        <Route path="/divers/prix" element={<Prices />} />
         <Route path="/reglages" element={<SettingsPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/zones/:id" element={<OldZone />} />
+        <Route path="/classement" element={<Navigate to="/farm/classement" replace />} />
+        <Route path="/historique" element={<Navigate to="/farm/historique" replace />} />
+        <Route path="/session" element={<Navigate to="/farm/session" replace />} />
+        <Route path="/prix" element={<Navigate to="/divers/prix" replace />} />
+        <Route path="*" element={<Navigate to="/farm/zones" replace />} />
       </Routes>
     </Layout>
   );

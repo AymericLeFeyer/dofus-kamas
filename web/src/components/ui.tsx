@@ -90,6 +90,6 @@ export function SimBar() {
 export function Th({ children, className, title }: { children?: ReactNode; className?: string; title?: string }) {
   return <th title={title} className={cx('label whitespace-nowrap px-2 py-2 text-right font-normal first:text-left', className)}>{children}</th>;
 }
-export function Td({ children, className }: { children?: ReactNode; className?: string }) {
-  return <td className={cx('num whitespace-nowrap px-2 py-1.5 text-right text-[13px] first:text-left', className)}>{children}</td>;
+export function Td({ children, className, onClick, title }: { children?: ReactNode; className?: string; onClick?: (e: React.MouseEvent) => void; title?: string }) {
+  return <td onClick={onClick} title={title} className={cx('num whitespace-nowrap px-2 py-1.5 text-right text-[13px] first:text-left', className)}>{children}</td>;
 }

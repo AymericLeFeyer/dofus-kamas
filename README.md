@@ -1,8 +1,12 @@
-# Dofus Farm
+# Dofus Kamas
 
 [![Vibe Design](https://img.shields.io/badge/Vibe%20Design-1.6.0-0ea5e9)](https://github.com/AymericLeFeyer/vibe-design)
 
-**Quelle zone rapporte le plus de kamas par heure ?** On farme une zone pendant une heure avec sa team, on compte les combats et les drops, on note les prix HDV : l'app calcule les kamas par combat et par heure, et classe les zones.
+**Où gagner le plus de kamas ?** Trois sections :
+
+- **Farm** : quelle zone rapporte le plus par heure. On farme une zone une heure avec sa team, on compte les combats et les drops, on note les prix HDV : l'app calcule les kamas par combat et par heure, et classe les zones.
+- **Équipements** : **Brisage** (faut-il briser ou vendre cet équipement, et à partir de quel coefficient le brisage est rentable) et **Craft FM Revente** (classement des équipements où crafter, forgemager puis revendre rapporte le plus).
+- **Divers** : les prix HDV datés, partagés par toutes les sections.
 
 ## Ce que ça fait
 
@@ -12,6 +16,13 @@
 - **Simulation** : change la taille de la team (B1 à B8) et la prospection de chaque perso ; les drops mesurés sont projetés.
 - **Prix qui vivent** : chaque relevé de prix et de ventes 30 j est daté et gardé. Mettre à jour les prix suffit à recalculer le classement, sans refaire de session.
 - **Classement** : kamas/heure, kamas/combat et « écoulable/heure » (plafonné par les ventes 30 j).
+
+## Équipements
+
+- Un équipement s'ajoute depuis DofusDB, avec sa recette. Le craft = somme des ressources au prix HDV (ou un coût saisi).
+- Coût de revient = le moins cher entre l'achat à l'HDV et le craft.
+- **Brisage** : on note le coefficient affiché par le briseur et la valeur estimée des runes. Les runes étant à peu près proportionnelles au coefficient, chaque brisage donne la valeur à 100 %, donc le **coefficient à partir duquel briser couvre le coût de revient**. On saisit le coefficient du jour pour estimer le gain avant de retenter. Verdict : briser (runes − coût), vendre (prix HDV − taxe − craft), ou ni l'un ni l'autre.
+- **Craft FM Revente** : gain = prix de revente FM − taxe HDV − craft − coût FM ; classé par gain, marge % ou gain par jour (ventes 30 j × part captable).
 
 ## Calculs
 
@@ -51,6 +62,6 @@ npm test && npm run typecheck
 
 ## Déploiement
 
-Chaque push sur `main` lance la pipeline Release (typecheck, tests, image `ghcr.io/aymericlefeyer/dofus-farm`), puis la stack Dockhand `dofus-farm` est redéployée (`~/.claude/bin/ship`). Port 3270, données dans le volume `dofus-farm-data`.
+Chaque push sur `main` lance la pipeline Release (typecheck, tests, image `ghcr.io/aymericlefeyer/dofus-kamas`), puis la stack Dockhand `dofus-kamas` est redéployée (`~/.claude/bin/ship`). Port 3270, données dans le volume `dofus-farm-data`.
 
 Données de jeu : [DofusDB](https://dofusdb.fr). Site de fan non officiel, Dofus est une marque d'Ankama.

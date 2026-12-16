@@ -1,6 +1,11 @@
-# Dofus Farm — contexte pour Claude
+# Dofus Kamas — contexte pour Claude
 
-Outil perso de suivi de farm Dofus : kamas/heure par sous-zone, team de 8 persos, prospection simulée, prix HDV datés.
+Outil perso pour gagner des kamas sur Dofus, en sections :
+- **Farm** : kamas/heure par sous-zone, team de 8 persos, estimations projetées sur la prospection actuelle (`currentTeam`).
+- **Équipements** : Brisage et Craft FM Revente (`shared/gear.ts`, page `Breaking.tsx` / `CraftFm.tsx`, composants `components/Gear.tsx`).
+- **Divers** : prix HDV datés, partagés par tout (table `prices`).
+
+Ex-« Dofus Farm » : le dossier local, le volume Docker `dofus-farm-data` et le fichier `dofus-farm.db` gardent l'ancien nom (données existantes).
 
 ## Stack
 - Serveur : Node 24, TypeScript exécuté directement (pas de build), `node:http` + petit routeur (`server/http.ts`), SQLite via `node:sqlite` (`server/db.ts`, migrations par `user_version`), zod.
@@ -20,10 +25,15 @@ Outil perso de suivi de farm Dofus : kamas/heure par sous-zone, team de 8 persos
 - Relu au plus une fois par jour (cache dans `settings.doob`), 10 min entre deux tentatives après une erreur. Rapprochement : nom + région, sinon nom contenu dans la région.
 - Usage perso uniquement (ses CGU interdisent la réutilisation de ses mesures) : on ne garde que le chiffre, attribué à Doob, jamais republié.
 
+## Équipements
+- Recettes : `GET /recipes?resultId=` de DofusDB (`ingredientIds` + `quantities`), en cache dans `recipes` (`loadRecipe`). Recherche limitée aux super-types d'équipement (amulette 1, arme 2, anneau 3, ceinture 4, bottes 5, bouclier 7, chapeau 10, cape 11).
+- Brisage : pas de formule officielle ; on note le coefficient du briseur et la valeur des runes, supposée proportionnelle au coefficient → valeur à 100 % et coefficient seuil (`evalGear`). Taxe HDV dans les Réglages (`hdvTax`, 2 % par défaut).
+- Routes : `/farm/*`, `/equipements/*`, `/divers/*` ; les anciennes adresses (`/zones/:id`, `/classement`…) redirigent.
+
 ## Points d'attention
 - `PUT /api/sessions/:id` est partiel : aucun défaut zod (sinon les champs absents sont écrasés). Les drops se modifient un par un (`PUT /api/sessions/:id/drops/:item`).
 - Prix : un relevé par objet et par jour (une correction le même jour remplace le relevé).
 - `POST /api/live/fight` est appelé par un raccourci clavier global (curl, Raccourcis macOS) : pas d'en-tête Origin, donc accepté.
 
 ## Déploiement
-Commit sur `main` puis `~/.claude/bin/ship ~/Git/dofus-farm` (pipeline Release → image GHCR → stack Dockhand `dofus-farm`, port 3270).
+Commit sur `main` puis `~/.claude/bin/ship ~/Git/dofus-farm` (dépôt `dofus-kamas` → pipeline Release → image GHCR `dofus-kamas` → stack Dockhand `dofus-kamas`, port 3270).

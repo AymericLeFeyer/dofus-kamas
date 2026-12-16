@@ -5,7 +5,7 @@ import { classify, EKLAMES } from '../shared/drops.ts';
 import type { MonsterDrop } from '../shared/types.ts';
 
 const PAGE = 50; // limite imposée par DofusDB
-const HEADERS = { 'user-agent': 'dofus-farm (suivi de farm perso)', accept: 'application/json' };
+const HEADERS = { 'user-agent': 'dofus-kamas (outil perso)', accept: 'application/json' };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = Record<string, any>;
@@ -155,4 +155,33 @@ export async function searchItems(q: string): Promise<number[]> {
   const page = await call('/items', [['name.fr[$regex]', escaped], ['name.fr[$options]', 'i'], ['$limit', 15]]);
   saveItems(page.data);
   return page.data.map((d) => d.id as number);
+}
+
+// --- équipements ---
+
+/** Super-types DofusDB des équipements brisables : amulette, arme, anneau, ceinture, bottes, bouclier, chapeau, cape. */
+const GEAR_SUPER_TYPES = new Set([1, 2, 3, 4, 5, 7, 10, 11]);
+
+/** Recherche d'un équipement par nom. */
+export async function searchGear(q: string): Promise<number[]> {
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const page = await call('/items', [['name.fr[$regex]', escaped], ['name.fr[$options]', 'i'], ['$limit', 50]]);
+  const gear = page.data.filter((d) => GEAR_SUPER_TYPES.has(d.type?.superTypeId) && d.exchangeable !== false)
+    // les objets craftables d'abord (les variantes Ankarton ne se craftent pas)
+    .sort((a, b) => Number(!!b.hasRecipe) - Number(!!a.hasRecipe) || (a.level ?? 0) - (b.level ?? 0)).slice(0, 20);
+  saveItems(gear);
+  return gear.map((d) => d.id as number);
+}
+
+/** Charge la recette d'un objet (ingrédients et quantités) et les ingrédients eux-mêmes. */
+export async function loadRecipe(itemId: number, refresh = false): Promise<void> {
+  if (!refresh && get('SELECT 1 FROM recipes WHERE item_id=?', itemId)) return;
+  await loadItems([itemId], refresh);
+  const page = await call('/recipes', [['resultId', itemId], ['$limit', 1]]);
+  const r = page.data[0];
+  const ingredients = r ? (r.ingredientIds as number[]).map((id, i) => ({ itemId: id, qty: (r.quantities as number[])[i] ?? 1 })) : null;
+  if (ingredients?.length) await loadItems(ingredients.map((i) => i.itemId));
+  run(`INSERT INTO recipes(item_id, ingredients, job, fetched_at) VALUES(?,?,?,?)
+       ON CONFLICT(item_id) DO UPDATE SET ingredients=excluded.ingredients, job=excluded.job, fetched_at=excluded.fetched_at`,
+    itemId, ingredients ? JSON.stringify(ingredients) : null, r ? fr(r.job?.name) || null : null, new Date().toISOString());
 }

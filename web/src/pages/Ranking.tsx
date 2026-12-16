@@ -65,7 +65,7 @@ export function Ranking() {
                     <tr key={zone.id} className="hover:bg-hud/[0.03]">
                       <Td className="pl-4 text-muted">{i + 1}</Td>
                       <Td className="!text-left font-sans">
-                        <Link to={`/zones/${zone.id}`} className="block hover:text-hud">
+                        <Link to={`/farm/zones/${zone.id}`} className="block hover:text-hud">
                           <span className="text-text">{zone.name}</span>
                           <span className="ml-2 text-[11px] text-faint">{zone.areaName} · niv. {zone.level}</span>
                         </Link>

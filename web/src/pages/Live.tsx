@@ -47,7 +47,7 @@ export function Live() {
     <div className="space-y-4">
       <PageHeader title="Session en cours" />
       <Empty>Aucune session en cours. Ouvre une zone et clique sur « Démarrer le chrono ».</Empty>
-      <Link to="/" className="btn">Choisir une zone</Link>
+      <Link to="/farm/zones" className="btn">Choisir une zone</Link>
     </div>
   );
 
@@ -61,13 +61,13 @@ export function Live() {
       const r = await api<{ id: number; subareaId: number }>('/api/live/stop', 'POST', {});
       refresh();
       toast.success('Session enregistrée : remplis maintenant les drops');
-      nav(`/zones/${r.subareaId}`);
+      nav(`/farm/zones/${r.subareaId}`);
     } catch (e) { toast.error((e as Error).message); }
   };
 
   return (
     <div className="space-y-4">
-      <PageHeader title={zone ? <Link to={`/zones/${zone.id}`} className="text-2xl font-semibold hover:text-hud md:text-3xl">{zone.name}</Link> : 'Session en cours'} right={<>
+      <PageHeader title={zone ? <Link to={`/farm/zones/${zone.id}`} className="text-2xl font-semibold hover:text-hud md:text-3xl">{zone.name}</Link> : 'Session en cours'} right={<>
         {l.runningSince
           ? <button type="button" className="btn" onClick={() => act('pause')}><Pause size={14} />Pause</button>
           : <button type="button" className="btn" onClick={() => act('resume')}><Play size={14} />Reprendre</button>}

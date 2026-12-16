@@ -71,7 +71,7 @@ export function SessionHistory({ rows, rates, prices, settings, selected, onSele
             return (
               <tr key={s.id} onClick={click(s.id)} className={cx('group', onSelect && 'cursor-pointer', on ? 'bg-hud/10' : 'hover:bg-hud/[0.03]')} title={s.note || undefined}>
                 <Td className="pl-4 text-hud">{dateTimeFr(s.startedAt)}</Td>
-                {withZone && <Td className="!text-left font-sans"><Link to={`/zones/${s.subareaId}`} className="hover:text-hud" onClick={(ev) => ev.stopPropagation()}>{zoneName}</Link></Td>}
+                {withZone && <Td className="!text-left font-sans"><Link to={`/farm/zones/${s.subareaId}`} className="hover:text-hud" onClick={(ev) => ev.stopPropagation()}>{zoneName}</Link></Td>}
                 <Td>{fmt(s.durationMin)} min</Td>
                 <Td>{fmt(s.fights)}</Td>
                 <Td>{fmt(e.fightsPerHour, 1)}</Td>

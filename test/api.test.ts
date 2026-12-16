@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dofus-farm-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dofus-kamas-'));
 process.env.DATA_DIR = dir;
 process.env.DB_FILE = path.join(dir, 'test.db');
 
@@ -76,4 +76,25 @@ test('réglages : validation et fusion', async () => {
   assert.equal(s.sim.pps.length, 2);
   assert.equal(s.team.length, 8);
   await assert.rejects(call('PUT', '/api/settings', { formula: 'magie' }));
+});
+
+test('équipements : suivi, modification partielle, brisages', async () => {
+  // recette déjà en base : pas d'appel à DofusDB
+  run(`INSERT INTO items(id,name,img,level,type_name) VALUES(2469,'Gelano','',60,'Anneau')`);
+  run(`INSERT INTO recipes(item_id,ingredients,job,fetched_at) VALUES(2469,'[{"itemId":519,"qty":5}]','Bijoutier','2026-01-01')`);
+  await call('POST', '/api/gear', { itemId: 2469 });
+  await call('PUT', '/api/gear/2469', { fmPrice: 120000 });
+  await call('PUT', '/api/gear/2469', { fmCost: 15000 });
+  const { id } = await call('POST', '/api/breaks', { itemId: 2469, coef: 850, runes: 42000 });
+  await call('PUT', `/api/breaks/${id}`, { qty: 3 });
+  const d = await call('GET', '/api/gear');
+  assert.equal(d.gear.length, 1);
+  assert.deepEqual(d.gear[0].ingredients, [{ itemId: 519, qty: 5 }]);
+  assert.equal(d.gear[0].fmPrice, 120000);
+  assert.equal(d.gear[0].fmCost, 15000);
+  assert.equal(d.items[519].name, 'Objet 519');
+  assert.equal(d.breaks[0].qty, 3);
+  assert.equal(d.breaks[0].runes, 42000);
+  await call('DELETE', '/api/gear/2469');
+  assert.equal((await call('GET', '/api/gear')).breaks.length, 0);
 });

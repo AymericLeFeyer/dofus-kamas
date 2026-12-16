@@ -105,7 +105,7 @@ export function Zones() {
             <ul className="divide-y divide-line-soft">
               {zs.map((z) => (
                 <li key={z.id}>
-                  <Link to={`/zones/${z.id}`} className="flex items-center gap-3 px-4 py-2 transition hover:bg-hud/5">
+                  <Link to={`/farm/zones/${z.id}`} className="flex items-center gap-3 px-4 py-2 transition hover:bg-hud/5">
                     <span className="num w-9 shrink-0 rounded border border-line bg-panel-2 py-0.5 text-center text-[11px] text-muted">{z.level}</span>
                     <span className="min-w-0 flex-1 truncate">{z.name}</span>
                     {z.dungeon && <span className="chip border-warn/40 text-warn">donjon</span>}

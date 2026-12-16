@@ -15,6 +15,8 @@ export interface Settings {
   server: string;
   /** Ressources masquées dans les tableaux des zones (toutes zones). */
   hidden: number[];
+  /** Taxe de l'HDV à la vente, de 0 à 1. */
+  hdvTax: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   marketShare: 1,
   server: '',
   hidden: [],
+  hdvTax: 0.02,
 };
 
 export interface ZoneSummary {
@@ -116,3 +119,39 @@ export interface Meta {
 }
 
 export interface PriceRow extends Item { price: number | null; sales30: number | null; at: string | null; history: { price: number | null; sales30: number | null; at: string }[]; zones: string[] }
+
+// --- équipements : brisage et craft + FM + revente ---
+
+export interface Ingredient { itemId: number; qty: number }
+
+export interface Gear {
+  itemId: number;
+  addedAt: string;
+  /** Recette DofusDB (null : l'objet ne se crafte pas). */
+  ingredients: Ingredient[] | null;
+  job: string | null;
+  /** Coût du craft saisi à la main ; remplace le calcul par les ressources. */
+  craftManual: number | null;
+  /** Coût de la FM (runes, orbes…) pour l'objet revendu. */
+  fmCost: number | null;
+  /** Prix de revente de l'objet après FM. */
+  fmPrice: number | null;
+  note: string;
+}
+
+/** Un brisage : le coefficient affiché par le briseur et la valeur estimée des runes, par objet. */
+export interface Break {
+  id: number;
+  itemId: number;
+  at: string;
+  /** Coefficient de brisage, en % (100 = 100 %). */
+  coef: number;
+  /** Valeur estimée des runes obtenues, par objet. */
+  runes: number;
+  qty: number;
+  /** Coût de revient d'un objet au moment du brisage. */
+  cost: number | null;
+  note: string;
+}
+
+export interface GearData { gear: Gear[]; items: Record<number, Item>; prices: Record<number, Price>; breaks: Break[] }

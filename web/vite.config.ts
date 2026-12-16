@@ -10,7 +10,7 @@ const api = `http://127.0.0.1:${process.env.API_PORT || 3000}`;
 
 export default defineConfig({
   root: here,
-  plugins: [react(), tailwindcss(), vibeDesign({ app: 'dofus-farm' })],
+  plugins: [react(), tailwindcss(), vibeDesign({ app: 'dofus-kamas' })],
   resolve: { alias: { '@': path.join(here, 'src'), '@shared': path.join(here, '..', 'shared') } },
   build: { outDir: path.join(here, '..', 'dist'), emptyOutDir: true, chunkSizeWarningLimit: 800 },
   server: { proxy: { '/api': api } },

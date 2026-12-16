@@ -91,14 +91,14 @@ export function Zone() {
 
   return (
     <div className="space-y-4">
-      <Link to="/" className="inline-flex items-center gap-1 text-sm text-muted hover:text-hud"><ArrowLeft size={14} />Zones</Link>
+      <Link to="/farm/zones" className="inline-flex items-center gap-1 text-sm text-muted hover:text-hud"><ArrowLeft size={14} />Zones</Link>
       <PageHeader kicker={`${d.zone.areaName} · niveau ${d.zone.level}${d.zone.dungeon ? ' · donjon' : ''}`} title={d.zone.name} right={<>
         <button type="button" className="btn" onClick={() => reload.mutate()} disabled={reload.isPending} title="Recharger monstres et drops depuis DofusDB"><RefreshCw size={14} className={cx(reload.isPending && 'animate-spin')} /></button>
         <button type="button" className="btn" onClick={() => newSession.mutateAsync().then((r) => { setSel(r.id); setEditing(r.id); })}><Plus size={14} />Saisir une session</button>
         {live?.subareaId === zid
-          ? <button type="button" className="btn btn-primary" onClick={() => nav('/session')}><Play size={14} />Session en cours</button>
+          ? <button type="button" className="btn btn-primary" onClick={() => nav('/farm/session')}><Play size={14} />Session en cours</button>
           : <button type="button" className="btn btn-primary" disabled={!!live} title={live ? 'Une session est déjà en cours ailleurs' : 'Chrono et compteur de combats'}
-              onClick={() => startLive.mutateAsync().then(() => nav('/session'))}><Play size={14} />Démarrer le chrono</button>}
+              onClick={() => startLive.mutateAsync().then(() => nav('/farm/session'))}><Play size={14} />Démarrer le chrono</button>}
       </>} />
 
       <div className="flex flex-wrap gap-2">

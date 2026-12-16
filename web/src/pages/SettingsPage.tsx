@@ -64,6 +64,13 @@ export function SettingsPage() {
               <p className="text-[12px] text-muted">« Écoulable / heure » plafonne chaque ressource à (ventes 30 j ÷ 30) × ce pourcentage : une heure de farm par jour ne vend pas plus que ce que le marché absorbe.</p>
             </div>
             <div className="space-y-1.5">
+              <div className="label">Taxe HDV</div>
+              <div className="flex items-center gap-2">
+                <NumInput value={Math.round(s.hdvTax * 1000) / 10} step={0.5} className="!w-20" onCommit={(v) => v != null && save.mutate({ hdvTax: v / 100 })} />
+                <span className="text-muted">% retenus à la vente (brisage et craft FM revente)</span>
+              </div>
+            </div>
+            <div className="space-y-1.5">
               <div className="label">Serveur</div>
               <input defaultValue={s.server} placeholder="ex. Brial" className="!py-1 text-[13px]" maxLength={40} onBlur={(e) => e.target.value !== s.server && save.mutate({ server: e.target.value })} />
             </div>

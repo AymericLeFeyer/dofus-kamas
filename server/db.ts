@@ -36,6 +36,16 @@ const MIGRATIONS = [
   // objets : type et échangeabilité, pour écarter les objets d'événement et invendables
   `DELETE FROM monsters; DELETE FROM items; UPDATE subareas SET detail_at = NULL;
    ALTER TABLE items ADD COLUMN excluded INTEGER NOT NULL DEFAULT 0;`,
+  // équipements suivis (brisage, craft + FM + revente), leurs recettes et les brisages
+  `CREATE TABLE gear (
+     item_id INTEGER PRIMARY KEY, added_at TEXT NOT NULL, craft_manual INTEGER, fm_cost INTEGER, fm_price INTEGER, note TEXT NOT NULL DEFAULT ''
+   );
+   CREATE TABLE recipes (item_id INTEGER PRIMARY KEY, ingredients TEXT, job TEXT, fetched_at TEXT NOT NULL);
+   CREATE TABLE breaks (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, at TEXT NOT NULL, coef REAL NOT NULL,
+     runes INTEGER NOT NULL, qty INTEGER NOT NULL DEFAULT 1, cost INTEGER, note TEXT NOT NULL DEFAULT ''
+   );
+   CREATE INDEX breaks_item ON breaks(item_id, at);`,
 ];
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;

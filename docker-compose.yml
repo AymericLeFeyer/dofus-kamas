@@ -1,7 +1,7 @@
 services:
-  dofus-farm:
-    image: ghcr.io/aymericlefeyer/dofus-farm:${TAG:-latest}
-    container_name: dofus-farm
+  dofus-kamas:
+    image: ghcr.io/aymericlefeyer/dofus-kamas:${TAG:-latest}
+    container_name: dofus-kamas
     restart: unless-stopped
     environment:
       TZ: ${TZ:-Europe/Paris}
@@ -10,6 +10,7 @@ services:
     ports:
       - '${WEB_PORT:-3270}:3000'
 
+# volume gardé sous son ancien nom : il contient les données d'avant le renommage
 volumes:
   dofus-farm-data:
     name: dofus-farm-data

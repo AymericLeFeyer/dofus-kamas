@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from './api';
-import type { Meta, Overview, PriceRow, Settings, ZoneDetail, ZoneSummary } from '@shared/types.ts';
+import type { GearData, Meta, Overview, PriceRow, Settings, ZoneDetail, ZoneSummary } from '@shared/types.ts';
 
 export const useMeta = () => useQuery({
   queryKey: ['meta'], queryFn: () => api<Meta>('/api/meta'),
@@ -16,6 +16,7 @@ export interface DoobData { at: string | null; error: string | null; zones: Reco
 export const useDoob = () => useQuery({ queryKey: ['doob'], queryFn: () => api<DoobData>('/api/doob'), staleTime: 10 * 60_000,
   // première lecture du site de Doob : on relit tant qu'il n'y a pas de données
   refetchInterval: (q) => (q.state.data && !q.state.data.at && !q.state.data.error ? 3000 : false) });
+export const useGear = () => useQuery({ queryKey: ['gear'], queryFn: () => api<GearData>('/api/gear') });
 export const usePrices = () => useQuery({ queryKey: ['prices'], queryFn: () => api<PriceRow[]>('/api/prices') });
 
 export const useRefresh = () => {

@@ -2,9 +2,9 @@
 import { z } from 'zod';
 import { route, parse, bad, notFound } from './http.ts';
 import { all, get, run, tx, getSetting, setSetting, getSettings } from './db.ts';
-import { syncZones, syncState, loadZone, loadItems, searchItems } from './dofusdb.ts';
+import { syncZones, syncState, loadZone, loadItems, searchItems, searchGear, loadRecipe } from './dofusdb.ts';
 import { doobData, refreshDoob } from './doob.ts';
-import type { DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, ZoneDetail, ZoneSummary } from '../shared/types.ts';
+import type { Break, Gear, GearData, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, ZoneDetail, ZoneSummary } from '../shared/types.ts';
 import { zoneRates } from '../shared/farm.ts';
 import { dropsForZone, eklameFor } from '../shared/drops.ts';
 
@@ -225,7 +225,7 @@ route('PUT', '/api/prices/:id', async ({ params, body }) => {
 });
 
 route('GET', '/api/prices', (): PriceRow[] => {
-  const ids = all<{ id: number }>(`SELECT DISTINCT item_id AS id FROM session_drops UNION SELECT DISTINCT item_id FROM prices`).map((r) => r.id);
+  const ids = all<{ id: number }>(`SELECT DISTINCT item_id AS id FROM session_drops UNION SELECT DISTINCT item_id FROM prices UNION SELECT item_id FROM gear`).map((r) => r.id);
   const latest = latestPrices();
   const history = new Map<number, PriceRow['history']>();
   for (const p of all('SELECT item_id, price, sales30, at FROM prices ORDER BY at DESC')) {
@@ -254,6 +254,7 @@ const SettingsInput = z.object({
   marketShare: z.number().min(0.01).max(10),
   server: z.string().max(40),
   hidden: z.array(z.number().int().positive()).max(5000),
+  hdvTax: z.number().min(0).max(0.5),
 }).partial();
 
 route('PUT', '/api/settings', ({ body }): Settings => {
@@ -308,3 +309,94 @@ route('POST', '/api/live/stop', () => {
   setSetting('live', null);
   return { id: sid, subareaId: l.subareaId };
 });
+
+// --- équipements : brisage, craft + FM + revente ---
+
+const toGear = (r: Record<string, unknown>): Gear => ({
+  itemId: r.item_id as number, addedAt: r.added_at as string,
+  ingredients: r.ingredients ? JSON.parse(r.ingredients as string) : null, job: (r.job as string | null) ?? null,
+  craftManual: (r.craft_manual as number | null) ?? null, fmCost: (r.fm_cost as number | null) ?? null, fmPrice: (r.fm_price as number | null) ?? null,
+  note: r.note as string,
+});
+const toBreak = (r: Record<string, unknown>): Break => ({
+  id: r.id as number, itemId: r.item_id as number, at: r.at as string, coef: r.coef as number, runes: r.runes as number,
+  qty: r.qty as number, cost: (r.cost as number | null) ?? null, note: r.note as string,
+});
+
+route('GET', '/api/gear', (): GearData => {
+  const gear = all('SELECT g.*, r.ingredients, r.job FROM gear g LEFT JOIN recipes r ON r.item_id=g.item_id ORDER BY g.added_at DESC').map(toGear);
+  const ids = new Set<number>();
+  for (const g of gear) { ids.add(g.itemId); for (const i of g.ingredients ?? []) ids.add(i.itemId); }
+  const items: Record<number, Item> = {};
+  for (const i of itemsOf([...ids])) items[i.id] = i;
+  return { gear, items, prices: latestPrices(), breaks: all('SELECT * FROM breaks ORDER BY at DESC, id DESC').map(toBreak) };
+});
+
+route('GET', '/api/gear/search', async ({ query }) => {
+  const q = (query.get('q') ?? '').trim();
+  if (q.length < 2) return [];
+  return itemsOf(await searchGear(q));
+});
+
+route('POST', '/api/gear', async ({ body }) => {
+  const itemId = id(body.itemId);
+  await loadRecipe(itemId);
+  run('INSERT INTO gear(item_id, added_at) VALUES(?,?) ON CONFLICT(item_id) DO NOTHING', itemId, new Date().toISOString());
+  return { ok: true };
+});
+
+const GearPatch = z.object({
+  craftManual: z.number().int().min(0).nullable(),
+  fmCost: z.number().int().min(0).nullable(),
+  fmPrice: z.number().int().min(0).nullable(),
+  note: z.string().max(500),
+}).partial();
+
+route('PUT', '/api/gear/:id', ({ params, body }) => {
+  const itemId = id(params.id);
+  if (!get('SELECT 1 FROM gear WHERE item_id=?', itemId)) notFound();
+  const p = parse(GearPatch, body);
+  const cols = { craftManual: 'craft_manual', fmCost: 'fm_cost', fmPrice: 'fm_price', note: 'note' } as const;
+  for (const [k, col] of Object.entries(cols)) {
+    const v = p[k as keyof typeof p];
+    if (v !== undefined) run(`UPDATE gear SET ${col}=? WHERE item_id=?`, v, itemId);
+  }
+  return { ok: true };
+});
+
+/** Recharge la recette depuis DofusDB (après une mise à jour du jeu). */
+route('POST', '/api/gear/:id/recipe', async ({ params }) => { await loadRecipe(id(params.id), true); return { ok: true }; });
+
+route('DELETE', '/api/gear/:id', ({ params }) => {
+  const itemId = id(params.id);
+  tx(() => { run('DELETE FROM gear WHERE item_id=?', itemId); run('DELETE FROM breaks WHERE item_id=?', itemId); });
+  return { ok: true };
+});
+
+const BreakShape = {
+  itemId: z.number().int().positive(),
+  at: z.string().datetime(),
+  coef: z.number().positive().max(100000),
+  runes: z.number().int().min(0),
+  qty: z.number().int().min(1).max(10000),
+  cost: z.number().int().min(0).nullable(),
+  note: z.string().max(500),
+};
+
+route('POST', '/api/breaks', ({ body }) => {
+  const b = parse(z.object(BreakShape).partial({ at: true, qty: true, cost: true, note: true }), body);
+  if (!get('SELECT 1 FROM gear WHERE item_id=?', b.itemId)) bad('Équipement non suivi');
+  const r = run('INSERT INTO breaks(item_id, at, coef, runes, qty, cost, note) VALUES(?,?,?,?,?,?,?)',
+    b.itemId, b.at ?? new Date().toISOString(), b.coef, b.runes, b.qty ?? 1, b.cost ?? null, b.note ?? '');
+  return { id: Number(r.lastInsertRowid) };
+});
+
+route('PUT', '/api/breaks/:id', ({ params, body }) => {
+  const bid = id(params.id);
+  if (!get('SELECT 1 FROM breaks WHERE id=?', bid)) notFound();
+  const p = parse(z.object(BreakShape).omit({ itemId: true }).partial(), body);
+  for (const [k, v] of Object.entries(p)) if (v !== undefined) run(`UPDATE breaks SET ${k}=? WHERE id=?`, v, bid);
+  return { ok: true };
+});
+
+route('DELETE', '/api/breaks/:id', ({ params }) => { run('DELETE FROM breaks WHERE id=?', id(params.id)); return { ok: true }; });

@@ -1,5 +1,5 @@
 {
-  "name": "dofus-farm",
+  "name": "dofus-kamas",
   "version": "0.1.0",
   "description": "Suivi de farm Dofus : kamas par heure de chaque zone, prospection simulée, prix HDV qui vivent",
   "type": "module",

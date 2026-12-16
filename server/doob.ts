@@ -49,7 +49,7 @@ export function refreshDoob(force = false): Promise<void> {
   lastTry = Date.now();
   running ??= (async () => {
     try {
-      const r = await fetch(URL_DOOB, { headers: { 'user-agent': 'dofus-farm (outil perso)' }, signal: AbortSignal.timeout(20_000) });
+      const r = await fetch(URL_DOOB, { headers: { 'user-agent': 'dofus-kamas (outil perso)' }, signal: AbortSignal.timeout(20_000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const subs = all<{ id: number; name: string; areaName: string }>('SELECT s.id, s.name, COALESCE(a.name, \'\') AS areaName FROM subareas s LEFT JOIN areas a ON a.id=s.area_id');
       if (!subs.length) throw new Error('Zones DofusDB pas encore synchronisées');

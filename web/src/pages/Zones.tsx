@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Search, Swords, CheckCircle2 } from 'lucide-react';
 import { PageHeader, Segmented, Panel, Empty, Notice, cx, fmt } from 'vibe-design';
 import { useDoob, useMeta, useOverview, useZones } from '@/lib/queries';
-import { evaluate } from '@shared/farm.ts';
+import { currentTeam, evaluate } from '@shared/farm.ts';
 import { dateTimeFr, kamas } from '@/lib/format';
 
 const BANDS = [
@@ -46,7 +46,7 @@ export function Zones() {
     if (!o || !s) return out;
     for (const z of o.zones) {
       const e = evaluate(o.sessions.filter((x) => x.subareaId === z.id), o.rates[z.id] ?? {}, o.prices,
-        { formula: s.formula, sim: s.sim.enabled ? s.sim.pps : null, marketShare: s.marketShare });
+        { formula: s.formula, sim: currentTeam(s), marketShare: s.marketShare });
       out.set(z.id, e.kphSim);
     }
     return out;

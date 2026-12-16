@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { PageHeader, Panel, Segmented, ThemePicker, cx, fmt } from 'vibe-design';
 import { useAction, useMeta, useSaveSettings } from '@/lib/queries';
 import { api } from '@/lib/api';
-import { multiplier } from '@shared/farm.ts';
+import { multiplier, teamTotal } from '@shared/farm.ts';
 import { NumInput } from '@/components/ui';
 import { dateTimeFr } from '@/lib/format';
 
@@ -23,7 +23,12 @@ export function SettingsPage() {
     <div className="space-y-4">
       <PageHeader title="Réglages" />
       <div className="grid gap-4 xl:grid-cols-2">
-        <Panel title="Ma team actuelle" right={<span className="text-[12px] text-muted">prospection par défaut des nouvelles sessions</span>}>
+        <Panel title="Ma team actuelle" right={<span className="text-[12px] text-muted">base de toutes les estimations</span>}>
+          <div className="mb-3 flex items-baseline gap-3 rounded-lg border border-line bg-panel-2 px-3 py-2">
+            <span className="label">Prospection totale</span>
+            <span className="num text-xl font-semibold text-hud">{fmt(teamTotal(team.map((m) => m.pp)))}</span>
+            <span className="text-[12px] text-muted">{team.length} perso{team.length > 1 ? 's' : ''} · {fmt(teamTotal(team.map((m) => m.pp)) / team.length)} PP en moyenne</span>
+          </div>
           <div className="space-y-1.5">
             {team.map((m, i) => (
               <div key={i} className="flex items-center gap-2">

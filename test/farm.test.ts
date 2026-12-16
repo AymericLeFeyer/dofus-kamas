@@ -92,3 +92,17 @@ test('prospection totale : répartition gardée, total exact', async () => {
   assert.deepEqual(withSize([100, 300, 200], 2), [100, 300]);
   assert.equal(withSize([100], 12).length, 8);
 });
+
+test('estimation à la team actuelle : pas proportionnelle quand un drop est déjà presque à 100 %', async () => {
+  const { evaluate, currentTeam } = await import('../shared/farm.ts');
+  const team = currentTeam({ team: Array.from({ length: 8 }, () => ({ name: 'x', pp: 245 })), sim: { enabled: false, pps: [] } });
+  assert.equal(team.length, 8);
+  const old = Array(8).fill(153.5); // 1228 PP au total
+  const s = { id: 1, subareaId: 1, startedAt: '', durationMin: 60, fights: 100, team: old, kamas: 0, note: '', drops: { 1: 700, 2: 50 } } as never;
+  const e = evaluate([s], { 1: [40], 2: [2] }, { 1: { price: 10 } as never, 2: { price: 10 } as never }, { formula: 'community', sim: team, marketShare: 1 });
+  const common = e.items.find((i) => i.itemId === 1)!; const rare = e.items.find((i) => i.itemId === 2)!;
+  // le drop à 40 % de base est déjà à ~70 % : il plafonne ; le drop rare progresse bien plus
+  assert.ok(common.qtySim / common.qty < rare.qtySim / rare.qty);
+  assert.ok(common.qtySim / common.qty < 1.45); // 40 % × 1,79 ≈ 72 % → 100 % au plus
+  assert.ok(rare.qtySim / rare.qty > 1.2);
+});

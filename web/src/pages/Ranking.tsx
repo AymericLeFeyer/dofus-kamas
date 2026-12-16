@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { AlertTriangle } from 'lucide-react';
 import { PageHeader, Panel, Segmented, Empty, cx, fmt } from 'vibe-design';
 import { useMeta, useOverview } from '@/lib/queries';
-import { evaluate } from '@shared/farm.ts';
+import { currentTeam, evaluate, teamTotal } from '@shared/farm.ts';
 import { SimBar, Th, Td } from '@/components/ui';
 import { dateFr, daysSince, kamas } from '@/lib/format';
 
@@ -16,6 +16,7 @@ export function Ranking() {
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem('farm:sort') as Sort) || 'kph');
   const s = meta.data?.settings;
   const simOn = !!s?.sim.enabled;
+  const pp = s ? fmt(teamTotal(currentTeam(s))) : '';
 
   const rows = useMemo(() => {
     const o = overview.data;
@@ -23,7 +24,7 @@ export function Ranking() {
     const list = o.zones.map((z) => ({
       zone: z,
       ev: evaluate(o.sessions.filter((x) => x.subareaId === z.id), o.rates[z.id] ?? {}, o.prices,
-        { formula: s.formula, sim: s.sim.enabled ? s.sim.pps : null, marketShare: s.marketShare }),
+        { formula: s.formula, sim: currentTeam(s), marketShare: s.marketShare }),
     }));
     const key = (r: (typeof list)[number]) => (sort === 'sellable' ? r.ev.kphSellable : sort === 'kpi' ? r.ev.kpiSim : r.ev.kphSim);
     return list.sort((a, b) => key(b) - key(a));
@@ -48,9 +49,9 @@ export function Ranking() {
                   <Th className="!text-left">Zone</Th>
                   <Th>Sessions</Th>
                   <Th>Combats / h</Th>
-                  <Th>K / combat</Th>
-                  <Th>Kamas / h</Th>
-                  {simOn && <Th className="!text-sim">K / h simulés</Th>}
+                  <Th title={`Kamas par combat estimés à ${pp} PP`}>K / combat</Th>
+                  <Th title="Kamas par heure mesurés, à la prospection des sessions">K / h mesurés</Th>
+                  <Th className={simOn ? '!text-sim' : '!text-hud'} title={`Estimés avec ${simOn ? 'la team simulée' : 'ta team actuelle'} : chaque ressource suit son taux, plafonné à 100 %`}>Kamas / h à {pp} PP</Th>
                   <Th className="!text-good" title="Ce que le marché absorbe vraiment, d'après les ventes 30 j">Écoulable / h</Th>
                   <Th className="pr-4" title="Date du plus vieux prix utilisé">Prix au</Th>
                 </tr>
@@ -72,9 +73,9 @@ export function Ranking() {
                       </Td>
                       <Td>{ev.sessions}</Td>
                       <Td>{fmt(ev.fightsPerHour, 1)}</Td>
-                      <Td>{kamas(simOn ? ev.kpiSim : ev.kpi)}</Td>
-                      <Td className={cx(!simOn && 'font-semibold text-hud')}>{kamas(ev.kph)}</Td>
-                      {simOn && <Td className="font-semibold text-sim">{kamas(ev.kphSim)}</Td>}
+                      <Td>{kamas(ev.kpiSim)}</Td>
+                      <Td className="text-muted">{kamas(ev.kph)}</Td>
+                      <Td className={cx('font-semibold', simOn ? 'text-sim' : 'text-hud')}>{kamas(ev.kphSim)}</Td>
                       <Td className="text-good">{kamas(ev.kphSellable)}</Td>
                       <Td className={cx('pr-4', old && 'text-warn')}>
                         {ev.missingPrices > 0 && <span title={`${ev.missingPrices} ressource(s) sans prix`}><AlertTriangle size={12} className="mr-1 inline text-warn" /></span>}
@@ -88,7 +89,7 @@ export function Ranking() {
           </div>
         </Panel>
       )}
-      <p className="text-[12px] text-faint">Les kamas par heure supposent le même rythme de combats que pendant la mesure, quelle que soit la team simulée. Prix en orange : plus vieux que 14 jours, à mettre à jour dans « Prix HDV ».</p>
+      <p className="text-[12px] text-faint">Les estimations projettent les drops mesurés sur ta team actuelle des Réglages (ou la team simulée), ressource par ressource, au même rythme de combats que pendant la mesure. Prix en orange : plus vieux que 14 jours, à mettre à jour dans « Prix HDV ».</p>
     </div>
   );
 }

@@ -1,14 +1,16 @@
-// Historique des sessions : une ligne par session, chiffres recalculés avec les prix HDV actuels.
+// Historique des sessions : une ligne par session, chiffres recalculés avec les prix HDV actuels,
+// mesurés (team de la session) et estimés avec la team actuelle.
 import { Link } from 'react-router';
+import { Pencil } from 'lucide-react';
 import { cx, fmt } from 'vibe-design';
-import { evaluate, teamTotal } from '@shared/farm.ts';
+import { currentTeam, evaluate, teamTotal } from '@shared/farm.ts';
 import type { Price, Session, Settings } from '@shared/types.ts';
 import { Th, Td } from './ui';
 import { dateTimeFr, kamas } from '@/lib/format';
 
 export interface HistoryRow { session: Session; zoneName?: string }
 
-export function SessionHistory({ rows, rates, prices, settings, selected, onSelect, total }: {
+export function SessionHistory({ rows, rates, prices, settings, selected, onSelect, onEdit, total }: {
   rows: HistoryRow[];
   /** Taux de base par zone (zoneId → itemId → taux). */
   rates: Record<number, Record<number, number[]>>;
@@ -16,13 +18,16 @@ export function SessionHistory({ rows, rates, prices, settings, selected, onSele
   settings: Settings;
   selected?: number | 'all';
   onSelect?: (s: number | 'all') => void;
+  onEdit?: (s: Session) => void;
   /** Ligne « Toutes les sessions » en tête (cumul). */
   total?: boolean;
 }) {
-  const opts = { formula: settings.formula, sim: null, marketShare: settings.marketShare };
+  const team = currentTeam(settings);
+  const opts = { formula: settings.formula, sim: team, marketShare: settings.marketShare };
   const withZone = rows.some((r) => r.zoneName);
   const all = total && rows.length > 1 ? evaluate(rows.map((r) => r.session), rates[rows[0]!.session.subareaId] ?? {}, prices, opts) : null;
   const click = (v: number | 'all') => onSelect && (() => onSelect(v));
+  const estTip = `Kamas par heure estimés avec ta team actuelle (${fmt(teamTotal(team))} PP), au même rythme de combats`;
 
   return (
     <div className="overflow-x-auto">
@@ -35,43 +40,51 @@ export function SessionHistory({ rows, rates, prices, settings, selected, onSele
             <Th>Combats</Th>
             <Th>Combats / h</Th>
             <Th>Persos</Th>
-            <Th title="Prospection totale de la team">PP totale</Th>
-            <Th title="Valeur des drops (prix actuels) + kamas de combat">Valeur</Th>
-            <Th>K / combat</Th>
-            <Th>Kamas / h</Th>
-            <Th className="pr-4 !text-left">Note</Th>
+            <Th title="Prospection totale de la team pendant la session">PP totale</Th>
+            <Th title="Kamas par combat mesurés (prix actuels)">K / combat</Th>
+            <Th title="Kamas par heure mesurés, à la prospection de la session (prix actuels)">Kamas / h</Th>
+            <Th className="!text-sim" title={estTip}>K / h à {fmt(teamTotal(team))} PP</Th>
+            <Th className={cx(!onEdit && 'pr-4')} title="Valeur des drops (prix actuels) + kamas de combat">Valeur</Th>
+            {onEdit && <Th className="pr-4" />}
           </tr>
         </thead>
         <tbody className="divide-y divide-line-soft">
           {all && (
             <tr onClick={click('all')} className={cx(onSelect && 'cursor-pointer', selected === 'all' ? 'bg-hud/10' : 'hover:bg-hud/[0.03]')}>
-              <Td className="pl-4 font-sans text-text">Toutes les sessions</Td>
+              <Td className={cx('pl-4 font-sans', selected === 'all' ? 'text-hud' : 'text-text')}>Toutes les sessions</Td>
               <Td>{fmt(all.hours * 60)} min</Td>
               <Td>{fmt(all.fights)}</Td>
               <Td>{fmt(all.fightsPerHour, 1)}</Td>
               <Td /><Td />
-              <Td>{kamas(all.value)}</Td>
               <Td>{kamas(all.kpi)}</Td>
-              <Td className="font-semibold text-hud">{kamas(all.kph)}</Td>
-              <Td className="pr-4" />
+              <Td>{kamas(all.kph)}</Td>
+              <Td className="font-semibold text-sim">{kamas(all.kphSim)}</Td>
+              <Td className={cx('font-semibold text-hud', !onEdit && 'pr-4')}>{kamas(all.value)}</Td>
+              {onEdit && <Td className="pr-4" />}
             </tr>
           )}
           {rows.map(({ session: s, zoneName }) => {
             const e = evaluate([s], rates[s.subareaId] ?? {}, prices, opts);
             const on = selected === s.id;
             return (
-              <tr key={s.id} onClick={click(s.id)} className={cx(onSelect && 'cursor-pointer', on ? 'bg-hud/10' : 'hover:bg-hud/[0.03]')}>
-                <Td className={cx('pl-4', on && 'text-hud')}>{dateTimeFr(s.startedAt)}</Td>
+              <tr key={s.id} onClick={click(s.id)} className={cx('group', onSelect && 'cursor-pointer', on ? 'bg-hud/10' : 'hover:bg-hud/[0.03]')} title={s.note || undefined}>
+                <Td className="pl-4 text-hud">{dateTimeFr(s.startedAt)}</Td>
                 {withZone && <Td className="!text-left font-sans"><Link to={`/zones/${s.subareaId}`} className="hover:text-hud" onClick={(ev) => ev.stopPropagation()}>{zoneName}</Link></Td>}
                 <Td>{fmt(s.durationMin)} min</Td>
                 <Td>{fmt(s.fights)}</Td>
                 <Td>{fmt(e.fightsPerHour, 1)}</Td>
                 <Td>{s.team.length}</Td>
                 <Td>{fmt(teamTotal(s.team))}</Td>
-                <Td>{kamas(e.value)}</Td>
                 <Td>{kamas(e.kpi)}</Td>
-                <Td className="font-semibold">{kamas(e.kph)}{e.missingPrices > 0 && <span className="ml-1 text-warn" title={`${e.missingPrices} ressource(s) sans prix`}>*</span>}</Td>
-                <Td className="max-w-56 truncate pr-4 !text-left font-sans text-[12px] text-muted">{s.note}</Td>
+                <Td>{kamas(e.kph)}{e.missingPrices > 0 && <span className="ml-1 text-warn" title={`${e.missingPrices} ressource(s) sans prix`}>*</span>}</Td>
+                <Td className="font-semibold text-sim">{kamas(e.kphSim)}</Td>
+                <Td className={cx('font-semibold text-hud', !onEdit && 'pr-4')}>{kamas(e.value)}</Td>
+                {onEdit && (
+                  <Td className="w-8 pr-4">
+                    <button type="button" className="text-faint transition hover:text-hud" title="Modifier la session"
+                      onClick={(ev) => { ev.stopPropagation(); onEdit(s); }}><Pencil size={13} /></button>
+                  </Td>
+                )}
               </tr>
             );
           })}

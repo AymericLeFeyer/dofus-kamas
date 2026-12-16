@@ -1,15 +1,16 @@
 // Une zone : ses monstres, ses sessions de farm, et le tableau des ressources (taux, PP pour 100 %, drops, prix, ventes).
 import { useMemo, useState, useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, Play, Plus, RefreshCw, Trash2, Search, AlertTriangle, Eye, EyeOff, Pickaxe, Globe, Zap, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Play, Plus, RefreshCw, Search, AlertTriangle, Eye, EyeOff, Pickaxe, Globe, Zap, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader, Panel, Stat, Empty, Notice, cx, fmt } from 'vibe-design';
 import { useAction, useMeta, useRefresh, useSaveSettings, useZone } from '@/lib/queries';
 import { api } from '@/lib/api';
-import { evaluate, ppFor100, teamRate, teamTotal, withSize, withTotal, zoneRates } from '@shared/farm.ts';
+import { currentTeam, evaluate, ppFor100, teamRate, teamTotal, zoneRates } from '@shared/farm.ts';
 import type { DropKind, Item, Session } from '@shared/types.ts';
 import { NumInput, ItemIcon, Th, Td, Dual } from '@/components/ui';
 import { SessionHistory } from '@/components/History';
+import { SessionModal } from '@/components/SessionModal';
 import { basePct, dateTimeFr, daysSince, kamas, rate } from '@/lib/format';
 
 type Sel = 'all' | number;
@@ -34,6 +35,7 @@ export function Zone() {
   const [sel, setSel] = useState<Sel | null>(null);
   const [extra, setExtra] = useState<Item[]>([]);
   const [showHidden, setShowHidden] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
   const saveSettings = useSaveSettings();
   const settings = meta.data?.settings;
   const d = zone.data;
@@ -44,9 +46,10 @@ export function Zone() {
   const scope = session ? [session] : d?.sessions ?? [];
 
   const rates = useMemo(() => (d ? zoneRates(d.monsters) : {}), [d]);
-  const simOn = !!settings?.sim.enabled;
-  const ev = useMemo(() => settings && d ? evaluate(scope, rates, d.prices, { formula: settings.formula, sim: simOn ? settings.sim.pps : null, marketShare: settings.marketShare }) : null,
-    [scope, rates, d, settings, simOn]);
+  // toutes les estimations sont projetées sur la team actuelle (Réglages, ou team simulée)
+  const team = useMemo(() => (settings ? currentTeam(settings) : []), [settings]);
+  const ev = useMemo(() => settings && d ? evaluate(scope, rates, d.prices, { formula: settings.formula, sim: team, marketShare: settings.marketShare }) : null,
+    [scope, rates, d, settings, team]);
 
   const items = useMemo(() => {
     if (!d) return [];
@@ -69,10 +72,6 @@ export function Zone() {
   const startLive = useAction(() => api('/api/live/start', 'POST', { subareaId: zid }));
   const reload = useAction(() => api(`/api/zones/${zid}?refresh=1`), 'Zone rechargée depuis DofusDB');
 
-  const saveSession = async (patch: Partial<Session>) => {
-    if (!session) return;
-    try { await api(`/api/sessions/${session.id}`, 'PUT', patch); refresh(); } catch (e) { toast.error((e as Error).message); }
-  };
   const saveDrop = async (itemId: number, qty: number) => {
     if (!session) return;
     try { await api(`/api/sessions/${session.id}/drops/${itemId}`, 'PUT', { qty }); refresh(); } catch (e) { toast.error((e as Error).message); }
@@ -84,15 +83,18 @@ export function Zone() {
   if (zone.isPending || !settings) return <p className="text-muted">Chargement de la zone (DofusDB)…</p>;
   if (zone.isError || !d || !ev) return <Notice tone="warn">Zone introuvable : {(zone.error as Error)?.message}</Notice>;
 
-  const team = simOn ? settings.sim.pps : session?.team ?? settings.team.map((m) => m.pp);
   const live = meta.data?.live;
+  const pp = fmt(teamTotal(team));
+  const editSession = d.sessions.find((x) => x.id === editing);
+  /** « à 1 228 PP » pour la mesure : la PP de la session, ou rien si plusieurs sessions de PP différentes. */
+  const measuredPP = new Set(scope.map((x) => teamTotal(x.team))).size === 1 ? ` à ${fmt(teamTotal(scope[0]!.team))} PP` : '';
 
   return (
     <div className="space-y-4">
       <Link to="/" className="inline-flex items-center gap-1 text-sm text-muted hover:text-hud"><ArrowLeft size={14} />Zones</Link>
       <PageHeader kicker={`${d.zone.areaName} · niveau ${d.zone.level}${d.zone.dungeon ? ' · donjon' : ''}`} title={d.zone.name} right={<>
         <button type="button" className="btn" onClick={() => reload.mutate()} disabled={reload.isPending} title="Recharger monstres et drops depuis DofusDB"><RefreshCw size={14} className={cx(reload.isPending && 'animate-spin')} /></button>
-        <button type="button" className="btn" onClick={() => newSession.mutateAsync().then((r) => setSel(r.id))}><Plus size={14} />Saisir une session</button>
+        <button type="button" className="btn" onClick={() => newSession.mutateAsync().then((r) => { setSel(r.id); setEditing(r.id); })}><Plus size={14} />Saisir une session</button>
         {live?.subareaId === zid
           ? <button type="button" className="btn btn-primary" onClick={() => nav('/session')}><Play size={14} />Session en cours</button>
           : <button type="button" className="btn btn-primary" disabled={!!live} title={live ? 'Une session est déjà en cours ailleurs' : 'Chrono et compteur de combats'}
@@ -107,28 +109,26 @@ export function Zone() {
         ))}
       </div>
 
-      {/* historique des sessions : cliquer une ligne l'ouvre ci-dessous */}
-      {d.sessions.length ? (
-        <Panel title={`Historique · ${d.sessions.length} session${d.sessions.length > 1 ? 's' : ''}`} className="!px-0 [&>header]:px-4">
-          <SessionHistory rows={d.sessions.map((session) => ({ session }))} rates={{ [zid]: rates }} prices={d.prices} settings={settings}
-            selected={selected} onSelect={setSel} total />
-        </Panel>
-      ) : <p className="text-sm text-muted">Aucune session : démarre le chrono en jeu, ou saisis une session à la main.</p>}
-
       {d.sessions.length > 0 && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Kamas / heure" value={kamas(simOn ? ev.kphSim : ev.kph)} color={simOn ? 'var(--sim)' : 'var(--hud)'} sub={simOn ? `mesuré : ${kamas(ev.kph)}` : `${fmt(ev.hours, 2)} h de farm`} />
-          <Stat label="Kamas / combat" value={kamas(simOn ? ev.kpiSim : ev.kpi)} sub={simOn ? `mesuré : ${kamas(ev.kpi)}` : `${fmt(ev.fights)} combats`} />
+          <Stat label={`Kamas / heure · ${pp} PP`} value={kamas(ev.kphSim)} color="var(--hud)" sub={`mesuré : ${kamas(ev.kph)}${measuredPP}`} />
+          <Stat label={`Kamas / combat · ${pp} PP`} value={kamas(ev.kpiSim)} sub={`mesuré : ${kamas(ev.kpi)}${measuredPP}`} />
           <Stat label="Combats / heure" value={fmt(ev.fightsPerHour, 1)} sub={`${fmt(ev.fights)} combats en ${fmt(ev.hours * 60)} min`} />
           <Stat label="Écoulable / heure" value={kamas(ev.kphSellable)} color="var(--good)" sub="plafonné par les ventes 30 j" />
         </div>
       )}
       {ev.missingPrices > 0 && <Notice tone="warn">{ev.missingPrices} ressource(s) droppée(s) sans prix HDV : elles comptent pour 0.</Notice>}
 
-      {session && <SessionForm key={session.id} session={session} onSave={saveSession} onDelete={async () => {
-        if (!confirm('Supprimer cette session et ses drops ?')) return;
-        await api(`/api/sessions/${session.id}`, 'DELETE'); setSel(null); refresh();
-      }} />}
+      {/* historique : un clic sur une ligne affiche ses drops ci-dessous, le crayon ouvre la modification */}
+      {d.sessions.length ? (
+        <Panel title={`Historique · ${d.sessions.length} session${d.sessions.length > 1 ? 's' : ''}`} className="!px-0 [&>header]:px-4">
+          <SessionHistory rows={d.sessions.map((session) => ({ session }))} rates={{ [zid]: rates }} prices={d.prices} settings={settings}
+            selected={selected} onSelect={setSel} onEdit={(x) => setEditing(x.id)} total />
+        </Panel>
+      ) : <p className="text-sm text-muted">Aucune session : démarre le chrono en jeu, ou saisis une session à la main.</p>}
+
+      {editSession && <SessionModal key={editSession.id} session={editSession} title={`Session du ${dateTimeFr(editSession.startedAt)}`}
+        onClose={() => setEditing(null)} onDeleted={() => setSel(null)} />}
 
       <Panel title="Ressources" right={<div className="flex items-center gap-3">
         {hiddenCount > 0 && (
@@ -145,10 +145,10 @@ export function Zone() {
                 <tr>
                   <Th className="pl-4">Ressource</Th>
                   <Th title="Taux de base DofusDB (moyenne des grades ; plusieurs valeurs si plusieurs monstres)">Taux base</Th>
-                  <Th title={simOn ? 'Taux moyen avec la team simulée' : 'Taux moyen avec la team de la session'} className={cx(simOn && '!text-sim')}>Taux team</Th>
+                  <Th title={`Taux moyen par perso avec ta team actuelle (${pp} PP)`}>Taux team</Th>
                   <Th title={`Prospection pour 100 % (formule ${settings.formula === 'community' ? 'communautaire' : 'PP/100'})`}>PP 100 %</Th>
                   <Th title={session ? 'Quantité droppée pendant la session' : 'Total des sessions'}>Drops</Th>
-                  {simOn && <Th className="!text-sim" title="Drops projetés avec la team simulée">Simulés</Th>}
+                  <Th className="!text-sim" title={`Drops estimés avec ta team actuelle (${pp} PP) : chaque ressource suit son propre taux, plafonné à 100 %`}>À {pp} PP</Th>
                   <Th title={`Prix unitaire HDV${settings.server ? ` (${settings.server})` : ''}`}>Prix HDV</Th>
                   <Th>Valeur lot</Th>
                   <Th title="Ventes sur 30 jours à l'HDV">Ventes 30 j</Th>
@@ -187,16 +187,16 @@ export function Zone() {
                         </span>
                       </Td>
                       <Td className="text-muted">{distinct.length ? distinct.join(' / ') : info?.kind === 'global' ? 'variable' : '—'}</Td>
-                      <Td className={cx(simOn && 'text-sim')}>{base != null ? rate(teamRate(base, team, settings.formula)) : '—'}</Td>
+                      <Td>{base != null ? rate(teamRate(base, team, settings.formula)) : '—'}</Td>
                       <Td className={cx(pp == null && 'text-faint')}>{base == null ? '—' : pp == null ? 'impossible' : fmt(pp)}</Td>
                       <Td className="w-24">{session
                         ? <NumInput value={qty} placeholder="0" onCommit={(v) => saveDrop(it.id, Math.round(v ?? 0))} />
                         : fmt(qty)}</Td>
-                      {simOn && <Td className="text-sim">{e ? fmt(e.qtySim, 1) : '—'}</Td>}
+                      <Td className="text-sim">{e ? fmt(e.qtySim, 1) : '—'}</Td>
                       <Td className="w-28"><NumInput value={p?.price} placeholder="—" onCommit={(v) => savePrice(it.id, { price: v })} title={p ? `Relevé le ${dateTimeFr(p.at)}` : undefined} className={cx(stale && '!border-warn/50')} /></Td>
-                      <Td><Dual show={simOn} a={e && e.price != null ? kamas(e.value) : '—'} b={e && e.price != null ? kamas(e.valueSim) : '—'} /></Td>
+                      <Td><Dual show a={e && e.price != null ? kamas(e.value) : '—'} b={e && e.price != null ? kamas(e.valueSim) : '—'} /></Td>
                       <Td className="w-28"><NumInput value={p?.sales30} placeholder="—" onCommit={(v) => savePrice(it.id, { sales30: v == null ? null : Math.round(v) })} /></Td>
-                      <Td><Dual show={simOn} a={e && e.price != null ? kamas(e.perFight * e.price) : '—'} b={e && e.price != null ? kamas(e.perFightSim * e.price) : '—'} /></Td>
+                      <Td><Dual show a={e && e.price != null ? kamas(e.perFight * e.price) : '—'} b={e && e.price != null ? kamas(e.perFightSim * e.price) : '—'} /></Td>
                       <Td className="pr-4">{e?.daysToSell != null
                         ? <span className={cx(e.daysToSell > 1 ? 'text-warn' : 'text-good')} title={`${fmt(e.perHourSim, 1)} / h farmés · ${fmt((e.sales30 ?? 0) / 30, 1)} vendus / jour`}>
                             {e.daysToSell > 1 && <AlertTriangle size={11} className="mr-1 inline" />}{fmt(e.daysToSell, 1)} j
@@ -207,7 +207,7 @@ export function Zone() {
                 })}
               </tbody>
               {ev.kamas > 0 && (
-                <tfoot className="border-t border-line"><tr><Td className="pl-4 font-sans text-muted">Kamas de combat</Td><Td /><Td /><Td /><Td />{simOn && <Td />}<Td /><Td>{kamas(ev.kamas)}</Td><Td /><Td>{kamas(ev.fights ? ev.kamas / ev.fights : 0)}</Td><Td className="pr-4" /></tr></tfoot>
+                <tfoot className="border-t border-line"><tr><Td className="pl-4 font-sans text-muted">Kamas de combat</Td><Td /><Td /><Td /><Td /><Td /><Td /><Td>{kamas(ev.kamas)}</Td><Td /><Td>{kamas(ev.fights ? ev.kamas / ev.fights : 0)}</Td><Td className="pr-4" /></tr></tfoot>
               )}
             </table>
           </div>
@@ -215,41 +215,13 @@ export function Zone() {
       </Panel>
       <p className="text-[12px] text-faint">
         Taux team : chaque personnage tire ses drops séparément, avec un taux de base × multiplicateur de prospection, plafonné à 100 %.
-        Drops simulés : drops comptés × (drops attendus de la team simulée ÷ ceux de la team de la session). Un prix encadré en orange date de plus de 14 jours.
+        Estimation à {pp} PP : drops comptés × (drops attendus de ta team actuelle ÷ ceux de la team de la session), ressource par ressource ;
+        un drop déjà proche de 100 % ne progresse presque plus. Même rythme de combats que pendant la mesure. Un prix encadré en orange date de plus de 14 jours.
       </p>
     </div>
   );
 }
 
-
-const toLocalInput = (iso: string) => { const t = new Date(iso); t.setMinutes(t.getMinutes() - t.getTimezoneOffset()); return t.toISOString().slice(0, 16); };
-
-function SessionForm({ session, onSave, onDelete }: { session: Session; onSave: (p: Partial<Session>) => void; onDelete: () => void }) {
-  const [note, setNote] = useState(session.note);
-  return (
-    <Panel title="Session" right={<button type="button" className="btn !px-2 !py-1 text-bad hover:!text-bad" onClick={onDelete} title="Supprimer la session"><Trash2 size={13} /></button>}>
-      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[auto_repeat(3,minmax(0,8rem))_1fr]">
-        <Field label="Début">
-          <input type="datetime-local" defaultValue={toLocalInput(session.startedAt)} className="!py-1 text-[13px]"
-            onBlur={(e) => { if (e.target.value) onSave({ startedAt: new Date(e.target.value).toISOString() }); }} />
-        </Field>
-        <Field label="Durée (min)"><NumInput value={session.durationMin} onCommit={(v) => v && onSave({ durationMin: v })} /></Field>
-        <Field label="Combats"><NumInput value={session.fights} onCommit={(v) => onSave({ fights: Math.round(v ?? 0) })} /></Field>
-        <Field label="Kamas de combat"><NumInput value={session.kamas} onCommit={(v) => onSave({ kamas: Math.round(v ?? 0) })} /></Field>
-        <Field label="Note"><input value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== session.note && onSave({ note })} placeholder="Challenges, étoiles, conditions…" className="!py-1 text-[13px]" /></Field>
-      </div>
-      <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-[8rem_10rem_1fr]">
-        <Field label="Personnages"><NumInput value={session.team.length} min={1} onCommit={(v) => v && onSave({ team: withSize(session.team, v) })} /></Field>
-        <Field label="Prospection totale"><NumInput value={teamTotal(session.team)} onCommit={(v) => v != null && onSave({ team: withTotal(session.team, v) })} /></Field>
-        <p className="self-end pb-1.5 text-[12px] text-muted">soit {fmt(teamTotal(session.team) / session.team.length)} PP par perso en moyenne · prérempli avec la team des Réglages</p>
-      </div>
-    </Panel>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <label className="flex min-w-0 flex-col gap-1"><span className="label">{label}</span>{children}</label>;
-}
 
 /** Ajoute une ressource absente des drops connus (Éklâme, drop de zone…). */
 function AddItem({ onAdd }: { onAdd: (i: Item) => void }) {

@@ -1,5 +1,5 @@
 // Calculs de rentabilité : prospection, taux de drop, projection d'une team, kamas par combat et par heure.
-import type { Formula, Price, Session } from './types.ts';
+import type { Formula, Price, Session, Settings } from './types.ts';
 
 /**
  * Multiplicateur de drop d'un personnage selon sa prospection.
@@ -182,3 +182,10 @@ export function withSize(team: number[], n: number): number[] {
   const avg = team.length ? Math.round(teamTotal(team) / team.length) : 100;
   return Array.from({ length: size }, (_, i) => team[i] ?? avg);
 }
+
+/**
+ * Team sur laquelle on projette toutes les estimations : la team actuelle des Réglages,
+ * ou la team simulée quand la simulation est activée (Classement).
+ */
+export const currentTeam = (s: Pick<Settings, 'team' | 'sim'>): number[] =>
+  s.sim.enabled && s.sim.pps.length ? s.sim.pps : s.team.map((m) => m.pp);

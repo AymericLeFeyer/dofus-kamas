@@ -1,7 +1,7 @@
 // Historique des sessions : une ligne par session, chiffres recalculés avec les prix HDV actuels,
 // mesurés (team de la session) et estimés avec la team actuelle.
 import { Link } from 'react-router';
-import { Pencil } from 'lucide-react';
+import { Info, Pencil } from 'lucide-react';
 import { cx, fmt } from 'vibe-design';
 import { currentTeam, evaluate, teamTotal } from '@shared/farm.ts';
 import type { Price, Session, Settings } from '@shared/types.ts';
@@ -27,7 +27,11 @@ export function SessionHistory({ rows, rates, prices, settings, selected, onSele
   const withZone = rows.some((r) => r.zoneName);
   const all = total && rows.length > 1 ? evaluate(rows.map((r) => r.session), rates[rows[0]!.session.subareaId] ?? {}, prices, opts) : null;
   const click = (v: number | 'all') => onSelect && (() => onSelect(v));
-  const estTip = `Kamas par heure estimés avec ta team actuelle (${fmt(teamTotal(team))} PP), au même rythme de combats`;
+  /** Infobulle des kamas/h : la mesure et l'estimation avec la team actuelle. */
+  const tip = (kph: number, sim: number) => `Mesuré : ${kamas(kph)} / h (prospection de la session, prix actuels)\nEstimation actuelle à ${fmt(teamTotal(team))} PP : ${kamas(sim)} / h`;
+  const Kph = ({ kph, sim, children }: { kph: number; sim: number; children?: React.ReactNode }) => (
+    <span className="inline-flex cursor-help items-center gap-1" title={tip(kph, sim)}>{kamas(kph)}{children}<Info size={11} className="text-faint" /></span>
+  );
 
   return (
     <div className="overflow-x-auto">
@@ -42,8 +46,7 @@ export function SessionHistory({ rows, rates, prices, settings, selected, onSele
             <Th>Persos</Th>
             <Th title="Prospection totale de la team pendant la session">PP totale</Th>
             <Th title="Kamas par combat mesurés (prix actuels)">K / combat</Th>
-            <Th title="Kamas par heure mesurés, à la prospection de la session (prix actuels)">Kamas / h</Th>
-            <Th className="!text-sim" title={estTip}>Estimation actuelle</Th>
+            <Th title="Kamas par heure mesurés, à la prospection de la session (prix actuels). Survole une valeur pour l'estimation avec ta team actuelle.">Kamas / h</Th>
             <Th className={cx(!onEdit && 'pr-4')} title="Valeur des drops (prix actuels) + kamas de combat">Valeur</Th>
             {onEdit && <Th className="pr-4" />}
           </tr>
@@ -57,8 +60,7 @@ export function SessionHistory({ rows, rates, prices, settings, selected, onSele
               <Td>{fmt(all.fightsPerHour, 1)}</Td>
               <Td /><Td />
               <Td>{kamas(all.kpi)}</Td>
-              <Td>{kamas(all.kph)}</Td>
-              <Td className="font-semibold text-sim">{kamas(all.kphSim)}</Td>
+              <Td><Kph kph={all.kph} sim={all.kphSim} /></Td>
               <Td className={cx('font-semibold text-hud', !onEdit && 'pr-4')}>{kamas(all.value)}</Td>
               {onEdit && <Td className="pr-4" />}
             </tr>
@@ -76,8 +78,7 @@ export function SessionHistory({ rows, rates, prices, settings, selected, onSele
                 <Td>{s.team.length}</Td>
                 <Td>{fmt(teamTotal(s.team))}</Td>
                 <Td>{kamas(e.kpi)}</Td>
-                <Td>{kamas(e.kph)}{e.missingPrices > 0 && <span className="ml-1 text-warn" title={`${e.missingPrices} ressource(s) sans prix`}>*</span>}</Td>
-                <Td className="font-semibold text-sim">{kamas(e.kphSim)}</Td>
+                <Td><Kph kph={e.kph} sim={e.kphSim}>{e.missingPrices > 0 && <span className="text-warn" title={`${e.missingPrices} ressource(s) sans prix`}>*</span>}</Kph></Td>
                 <Td className={cx('font-semibold text-hud', !onEdit && 'pr-4')}>{kamas(e.value)}</Td>
                 {onEdit && (
                   <Td className="w-8 pr-4">

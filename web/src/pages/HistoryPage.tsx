@@ -30,7 +30,7 @@ export function HistoryPage() {
         </Panel>
       )}
       {(() => { const s = o.sessions.find((x) => x.id === editing); return s && <SessionModal key={s.id} session={s} title={`${names.get(s.subareaId) ?? 'Session'} · ${dateTimeFr(s.startedAt)}`} onClose={() => setEditing(null)} />; })()}
-      <p className="text-[12px] text-faint">Valeurs recalculées avec les prix HDV actuels. Kamas / h : mesurés à la prospection de chaque session ; « Estimation actuelle » les recalcule avec ta team actuelle. * : ressource sans prix.</p>
+      <p className="text-[12px] text-faint">Valeurs recalculées avec les prix HDV actuels. Kamas / h : mesurés à la prospection de chaque session ; survole-les (ⓘ) pour l’estimation avec ta team actuelle. * : ressource sans prix.</p>
     </div>
   );
 }

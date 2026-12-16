@@ -24,7 +24,7 @@ test('familiers : lecture du tableau Jeuxonline', () => {
 test('candidats : gain de revente niveau 100', async () => {
   const { evalCandidate } = await import('../shared/pets.ts');
   const P = (price: number) => ({ itemId: 0, price, sales30: null, at: '' });
-  const c = { itemId: 9, addedAt: '', price1: 100000, price100: 8000000, sales30: null, obtainItem: 5, obtainQty: 100, obtainManual: null, useObtain: false, note: '', sources: null };
+  const c = { itemId: 9, addedAt: '', price1: 100000, price100: 8000000, sales30: null, obtainItem: 5, obtainQty: 100, obtainManual: null, useObtain: false, note: '', obtainedBy: [], sources: null };
   const buy = evalCandidate(c, { 5: P(500) }, 0.02, 'achat', null);
   assert.equal(buy.obtainCost, 50000);
   assert.equal(buy.acquire, 100000);

@@ -149,3 +149,29 @@ test('hôtel des ventes : mise en vente par lots, vente partielle, vendu groupé
   assert.equal((await call('GET', '/api/listings?status=open')).listings.length, 0);
   await assert.rejects(call('POST', '/api/listings', { itemId: 519, lines: [{ lot: 50, count: 1, price: 1 }] }));
 });
+
+test('personnages : la team des Réglages est reprise, la team farm pilote les calculs', async () => {
+  const { getSettings } = await import('../server/db.ts');
+  let d = await call('GET', '/api/characters');
+  assert.equal(d.characters.length, getSettings().team.length);
+  assert.deepEqual(d.farmTeam, d.characters.map((c: { id: number }) => c.id));
+  const { id: cra } = await call('POST', '/api/characters', { name: 'Cra test', breed: 'Crâ', level: 180, pp: 300 });
+  await call('PUT', '/api/characters', { farmTeam: [cra, d.characters[0].id] });
+  assert.deepEqual(getSettings().team, [{ name: 'Cra test', pp: 300 }, { name: d.characters[0].name, pp: d.characters[0].pp }]);
+  await call('PUT', `/api/characters/${cra}`, { pp: 350, skin: 'data:image/webp;base64,AAAA' });
+  assert.equal(getSettings().team[0]!.pp, 350);
+  await assert.rejects(call('PUT', `/api/characters/${cra}`, { skin: 'javascript:alert(1)' }), /Image invalide/);
+  await assert.rejects(call('PUT', '/api/characters', { farmTeam: [] }));
+  await assert.rejects(call('PUT', '/api/characters', { farmTeam: [cra, cra] }), /double/);
+  await call('PUT', '/api/characters', { farmTeam: [cra] });
+  await assert.rejects(call('DELETE', `/api/characters/${cra}`), /seul personnage/);
+  await call('DELETE', `/api/characters/${d.characters[1].id}`);
+  d = await call('GET', '/api/characters');
+  assert.equal(d.characters.find((c: { id: number }) => c.id === cra).skin, 'data:image/webp;base64,AAAA');
+});
+
+test('candidats : personnages qui ont obtenu le familier', async () => {
+  await call('PUT', '/api/pets/candidates/519', { obtainedBy: [3, 5] });
+  const c = (await call('GET', '/api/pets/candidates')).candidates.find((x: { itemId: number }) => x.itemId === 519);
+  assert.deepEqual(c.obtainedBy, [3, 5]);
+});

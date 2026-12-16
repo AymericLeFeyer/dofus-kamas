@@ -7,7 +7,7 @@ import { doobData, refreshDoob } from './doob.ts';
 import { petRows, petState, refreshPets } from './pets.ts';
 import { huzPrices, huzExchange, exchangeNote, huzCategories } from './huzounet.ts';
 import { categoryOf } from '../shared/hdv.ts';
-import type { Break, Gear, GearData, PetData, PetCandidate, PetCandidates, PetSource, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, HuzResult, Listing, Listings, ListingItem, ZoneDetail, ZoneSummary } from '../shared/types.ts';
+import type { Break, Gear, GearData, PetData, PetCandidate, PetCandidates, PetSource, DropInfo, Item, Live, Meta, Monster, MonsterDrop, Overview, Price, PriceRow, Session, Settings, HuzResult, Character, Characters, Listing, Listings, ListingItem, ZoneDetail, ZoneSummary } from '../shared/types.ts';
 import { zoneRates } from '../shared/farm.ts';
 import { dropsForZone, eklameFor } from '../shared/drops.ts';
 
@@ -467,7 +467,7 @@ route('POST', '/api/pets/refresh', async () => { await refreshPets(); return pet
 const toCandidate = (r: Record<string, unknown>): PetCandidate => ({
   itemId: r.item_id as number, addedAt: r.added_at as string, price1: (r.price1 as number | null) ?? null, price100: (r.price100 as number | null) ?? null, sales30: (r.sales30 as number | null) ?? null,
   obtainItem: (r.obtain_item as number | null) ?? null, obtainQty: r.obtain_qty as number, obtainManual: (r.obtain_manual as number | null) ?? null,
-  useObtain: !!r.use_obtain, note: r.note as string, sources: r.sources ? JSON.parse(r.sources as string) as PetSource[] : null,
+  useObtain: !!r.use_obtain, note: r.note as string, obtainedBy: JSON.parse((r.obtained_by as string) || '[]') as number[], sources: r.sources ? JSON.parse(r.sources as string) as PetSource[] : null,
 });
 
 /** Lecture de l'obtention en cours ou ratée récemment (10 min entre deux tentatives), par familier. */
@@ -513,6 +513,7 @@ const CandidatePatch = z.object({
   obtainManual: z.number().int().min(0).nullable(),
   useObtain: z.boolean(),
   note: z.string().max(500),
+  obtainedBy: z.array(z.number().int().positive()).max(100),
 }).partial();
 
 route('PUT', '/api/pets/candidates/:id', async ({ params, body }) => {
@@ -520,10 +521,10 @@ route('PUT', '/api/pets/candidates/:id', async ({ params, body }) => {
   if (!get('SELECT 1 FROM pet_candidates WHERE item_id=?', itemId)) throw notFound();
   const p = parse(CandidatePatch, body);
   if (p.obtainItem) await loadItems([p.obtainItem]);
-  const cols = { price1: 'price1', price100: 'price100', sales30: 'sales30', obtainItem: 'obtain_item', obtainQty: 'obtain_qty', obtainManual: 'obtain_manual', useObtain: 'use_obtain', note: 'note' } as const;
+  const cols = { price1: 'price1', price100: 'price100', sales30: 'sales30', obtainItem: 'obtain_item', obtainQty: 'obtain_qty', obtainManual: 'obtain_manual', useObtain: 'use_obtain', note: 'note', obtainedBy: 'obtained_by' } as const;
   for (const [k, col] of Object.entries(cols)) {
     const v = p[k as keyof typeof p];
-    if (v !== undefined) run(`UPDATE pet_candidates SET ${col}=? WHERE item_id=?`, typeof v === 'boolean' ? Number(v) : v, itemId);
+    if (v !== undefined) run(`UPDATE pet_candidates SET ${col}=? WHERE item_id=?`, typeof v === 'boolean' ? Number(v) : Array.isArray(v) ? JSON.stringify(v) : v, itemId);
   }
   return { ok: true };
 });
@@ -620,5 +621,91 @@ route('POST', '/api/listings/:id/sell', ({ params, body }) => {
 route('POST', '/api/listings/delete', ({ body }) => {
   const { ids } = parse(z.object({ ids: z.array(z.number().int().positive()).min(1).max(5000) }), body);
   run(`DELETE FROM listings WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids);
+  return { ok: true };
+});
+
+// --- mes personnages et la team farm ---
+
+const toCharacter = (r: Record<string, unknown>): Character => ({
+  id: r.id as number, name: r.name as string, breed: r.breed as string, level: r.level as number, pp: r.pp as number,
+  skin: (r.skin as string | null) ?? null, skinLink: (r.skin_link as string | null) ?? null,
+});
+const characters = () => all('SELECT * FROM characters ORDER BY position, id').map(toCharacter);
+
+/** La team des calculs (`settings.team`) suit la team farm : noms et prospection de ses personnages, dans l'ordre. */
+function syncTeam(): void {
+  const s = getSettings();
+  const byId = new Map(characters().map((c) => [c.id, c]));
+  const farmTeam = s.farmTeam.filter((id) => byId.has(id));
+  if (!farmTeam.length) return; // une team vide casserait les calculs : on garde la dernière
+  setSetting('settings', { ...s, farmTeam, team: farmTeam.map((id) => ({ name: byId.get(id)!.name, pp: byId.get(id)!.pp })) });
+}
+
+/** Premier démarrage : la team des Réglages devient « Mes personnages », et la team farm. */
+export function seedCharacters(): void {
+  if (getSetting('charactersSeeded', false)) return;
+  tx(() => {
+    if (!get('SELECT 1 FROM characters')) {
+      const s = getSettings();
+      const ids = s.team.map((m, i) => Number(run('INSERT INTO characters(name, pp, position) VALUES(?,?,?)', m.name, Math.round(m.pp), i).lastInsertRowid));
+      setSetting('settings', { ...s, farmTeam: ids });
+    }
+    setSetting('charactersSeeded', true);
+  });
+}
+seedCharacters();
+
+route('GET', '/api/characters', (): Characters => ({ characters: characters(), farmTeam: getSettings().farmTeam }));
+
+const CharacterInput = z.object({
+  name: z.string().trim().min(1).max(40),
+  breed: z.string().max(40),
+  level: z.number().int().min(1).max(200),
+  pp: z.number().int().min(0).max(2000),
+  // image glissée (data URL réduite par l'interface) ou adresse d'image
+  skin: z.string().max(400_000).refine((v) => /^(data:image\/(png|jpeg|webp|gif);base64,|https?:\/\/)/.test(v), 'Image invalide').nullable(),
+  skinLink: z.string().url().max(4000).nullable(),
+});
+
+route('POST', '/api/characters', ({ body }) => {
+  const c = parse(CharacterInput.partial().required({ name: true }), body);
+  const pos = (get<{ p: number | null }>('SELECT MAX(position) AS p FROM characters')?.p ?? -1) + 1;
+  const r = run('INSERT INTO characters(name, breed, level, pp, position) VALUES(?,?,?,?,?)', c.name, c.breed ?? '', c.level ?? 200, c.pp ?? 100, pos);
+  return { id: Number(r.lastInsertRowid) };
+});
+
+route('PUT', '/api/characters/:id', ({ params, body }) => {
+  const cid = id(params.id);
+  if (!get('SELECT 1 FROM characters WHERE id=?', cid)) throw notFound();
+  const c = parse(CharacterInput.partial(), body);
+  const cols = { name: 'name', breed: 'breed', level: 'level', pp: 'pp', skin: 'skin', skinLink: 'skin_link' } as const;
+  for (const [k, col] of Object.entries(cols)) {
+    const v = c[k as keyof typeof c];
+    if (v !== undefined) run(`UPDATE characters SET ${col}=? WHERE id=?`, v, cid);
+  }
+  syncTeam();
+  return { ok: true };
+});
+
+route('DELETE', '/api/characters/:id', ({ params }) => {
+  const cid = id(params.id);
+  const s = getSettings();
+  if (s.farmTeam.length === 1 && s.farmTeam[0] === cid) throw bad('C’est le seul personnage de la team farm : ajoutes-en un autre avant.');
+  run('DELETE FROM characters WHERE id=?', cid);
+  setSetting('settings', { ...s, farmTeam: s.farmTeam.filter((x) => x !== cid) });
+  syncTeam();
+  return { ok: true };
+});
+
+/** Team farm (1 à 8 personnages, dans l'ordre) ; ordre d'affichage de tous les personnages. */
+route('PUT', '/api/characters', ({ body }) => {
+  const b = parse(z.object({ farmTeam: z.array(z.number().int().positive()).min(1).max(8).optional(), order: z.array(z.number().int().positive()).max(500).optional() }), body);
+  const known = new Set(characters().map((c) => c.id));
+  if (b.farmTeam) {
+    if (b.farmTeam.some((x) => !known.has(x)) || new Set(b.farmTeam).size !== b.farmTeam.length) throw bad('Personnage inconnu ou en double');
+    setSetting('settings', { ...getSettings(), farmTeam: b.farmTeam });
+  }
+  if (b.order) tx(() => b.order!.forEach((cid, i) => run('UPDATE characters SET position=? WHERE id=?', i, cid)));
+  syncTeam();
   return { ok: true };
 });

@@ -12,6 +12,7 @@ import { Pets } from './pages/Pets';
 import { PetCandidatesPage } from './pages/PetCandidates';
 import { OnSale } from './pages/OnSale';
 import { SalesHistory } from './pages/SalesHistory';
+import { CharactersPage } from './pages/CharactersPage';
 
 /** Anciennes adresses (avant les sections Farm / Équipements / Divers). */
 function OldZone() { return <Navigate to={`/farm/zones/${useParams().id}`} replace />; }
@@ -37,7 +38,8 @@ export function App() {
         <Route path="/hdv/marche" element={<Prices />} />
         <Route path="/hdv/en-vente" element={<OnSale />} />
         <Route path="/hdv/ventes" element={<SalesHistory />} />
-        <Route path="/divers" element={<Navigate to="/hdv/marche" replace />} />
+        <Route path="/divers" element={<Navigate to="/divers/personnages" replace />} />
+        <Route path="/divers/personnages" element={<CharactersPage />} />
         <Route path="/divers/prix" element={<Navigate to="/hdv/marche" replace />} />
         <Route path="/reglages" element={<SettingsPage />} />
         <Route path="/zones/:id" element={<OldZone />} />

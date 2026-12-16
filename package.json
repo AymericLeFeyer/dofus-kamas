@@ -9,7 +9,7 @@
     "dev": "node --disable-warning=ExperimentalWarning --watch server/index.ts",
     "dev:web": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
-    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.ts\"",
+    "test": "DB_FILE=:memory: node --disable-warning=ExperimentalWarning --test \"test/**/*.test.ts\"",
     "typecheck": "tsc -p . && tsc -p test && tsc -p web"
   },
   "engines": {

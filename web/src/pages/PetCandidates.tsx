@@ -6,12 +6,13 @@ import { PageHeader, Panel, Empty, Segmented, cx, fmt } from 'vibe-design';
 import { useMeta, usePetCandidates, useRefresh, useSaveSettings } from '@/lib/queries';
 import { api } from '@/lib/api';
 import { evalCandidate, type Acquisition, type CandidateEval } from '@shared/pets.ts';
-import type { Item, PetCandidate, Price } from '@shared/types.ts';
+import type { Character, Item, PetCandidate, Price } from '@shared/types.ts';
 import { useSavePrice } from '@/components/Gear';
 import { ItemIcon, Modal, NumInput, Th, Td } from '@/components/ui';
 import { kamas, kamasN } from '@/lib/format';
 import { HuzAllButton, HuzButton, priceOrigin } from '@/components/Huz';
 import { SellButton } from '@/components/Hdv';
+import { CharAvatar, useCharacters } from '@/components/Characters';
 
 type Sort = 'gain' | 'marge' | 'ventes' | 'nom';
 const signed = (v: number | null) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${kamas(v)}`);
@@ -25,6 +26,8 @@ export function PetCandidatesPage() {
   const [mode, setMode] = useState<Acquisition>(() => (localStorage.getItem('candidats:mode') as Acquisition) || 'achat');
   const [obtain, setObtain] = useState<number | null>(null);
   const [card, setCard] = useState<number | null>(null);
+  const [owners, setOwners] = useState<number | null>(null);
+  const chars = useCharacters();
   const saveSettings = useSaveSettings();
   const s = meta.data?.settings; const d = cand.data;
 
@@ -81,6 +84,7 @@ export function PetCandidatesPage() {
                   <Th title="Prix HDV au niveau 100">Prix niv. 100</Th>
                   <Th title="Nombre vendu à l'HDV sur 30 jours : la demande, pour savoir si la revente se fera">Ventes 30 j</Th>
                   <Th title="Coût pour l'obtenir (ressource × quantité au prix HDV, ou coût saisi) ; le détail est dans l'infobulle">Obtention</Th>
+                  <Th title="Personnages qui l'ont déjà obtenu (clic : choisir)">Obtenu</Th>
                   <Th title={`Prix niv. 100 − taxe (${fmt(s.hdvTax * 100)} %) − ${spent}${s.petBudget != null ? ' − budget nourriture' : ' (nourriture non comptée)'}`}>Gain niv. 100</Th>
                   <Th title={`Gain ÷ (${spent}${s.petBudget != null ? ' + budget nourriture' : ''}) : la marge si tout le budget nourriture part`}>Marge minimale</Th>
                   <Th className="pr-4" />
@@ -110,6 +114,7 @@ export function PetCandidatesPage() {
                           {e.obtainCost != null ? kamas(e.obtainCost) : <span className="text-faint">à saisir</span>}
                         </button>
                       </Td>
+                      <Td><Owners ids={c.obtainedBy} all={chars.data?.characters ?? []} onClick={() => setOwners(c.itemId)} /></Td>
                       <Td className={cx('font-semibold', tone(e.gain100))}>{signed(e.gain100)}</Td>
                       <Td className={tone(e.margin100)}>{e.margin100 != null ? `${fmt(e.margin100 * 100)} %` : '—'}</Td>
                       <Td className="pr-4"><button type="button" className="text-faint hover:text-bad" onClick={() => remove(c)} title="Retirer"><Trash2 size={13} /></button></Td>
@@ -121,6 +126,8 @@ export function PetCandidatesPage() {
           </div>
         </Panel>
       )}
+      {owners != null && <OwnersModal c={d.candidates.find((x) => x.itemId === owners)!} name={d.items[owners]?.name ?? ''} img={d.items[owners]?.img}
+        all={chars.data?.characters ?? []} onSave={(obtainedBy) => save(owners, { obtainedBy })} onClose={() => setOwners(null)} />}
       {shown && !editing && <PetCard c={shown.c} e={shown.e} mode={mode} items={d.items} prices={d.prices} huzServer={s.huzServer}
         onEdit={() => setObtain(shown.c.itemId)} onClose={() => setCard(null)} />}
       {editing && <ObtainModal c={editing} items={d.items} prices={d.prices} onSave={(p) => save(editing.itemId, p)} onClose={() => setObtain(null)} />}
@@ -310,6 +317,46 @@ function PetCard({ c, e, mode, items, prices, huzServer, onEdit, onClose }: {
         {it && <SellButton item={it} lot={1} label="Mettre en vente" className="!py-1 text-[12px]" hint={c.price100 != null ? { label: 'niv. 100', price: c.price100 } : null} />}
         <button type="button" className="btn btn-primary ml-auto" onClick={onClose}>Fermer</button>
       </div>
+    </Modal>
+  );
+}
+
+/** Avatars des personnages qui ont obtenu le familier ; bouton qui ouvre le choix. */
+function Owners({ ids, all, onClick }: { ids: number[]; all: Character[]; onClick: () => void }) {
+  const got = all.filter((c) => ids.includes(c.id));
+  return (
+    <button type="button" onClick={onClick} className="btn !gap-1 !px-1.5 !py-0.5" title={got.length ? `Obtenu par ${got.map((c) => c.name).join(', ')}` : 'Aucun personnage ne l’a obtenu : clic pour choisir'}>
+      {got.length ? <>
+        <span className="flex -space-x-1.5">{got.slice(0, 4).map((c) => <CharAvatar key={c.id} c={c} size={20} className="ring-2 ring-panel" />)}</span>
+        <span className="num text-[11px] text-muted">{got.length}/{all.length}</span>
+      </> : <span className="text-[12px] text-faint">Aucun</span>}
+    </button>
+  );
+}
+
+/** Choix des personnages qui ont obtenu le familier : un clic coche ou décoche. */
+function OwnersModal({ c, name, img, all, onSave, onClose }: {
+  c: PetCandidate; name: string; img?: string; all: Character[]; onSave: (ids: number[]) => void; onClose: () => void;
+}) {
+  const toggle = (id: number) => onSave(c.obtainedBy.includes(id) ? c.obtainedBy.filter((x) => x !== id) : [...c.obtainedBy, id]);
+  return (
+    <Modal title={`Obtenu · ${name}`} icon={img} onClose={onClose}>
+      {!all.length ? <p className="text-[13px] text-muted">Ajoute tes personnages dans Divers › Mes personnages.</p> : (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {all.map((p) => {
+            const on = c.obtainedBy.includes(p.id);
+            return (
+              <button key={p.id} type="button" onClick={() => toggle(p.id)}
+                className={cx('flex items-center gap-2 rounded-lg border p-2 text-left transition', on ? 'border-good/60 bg-good/10' : 'border-line-soft opacity-70 hover:opacity-100')}>
+                <CharAvatar c={p} size={36} />
+                <span className="min-w-0"><span className="block truncate text-[13px] text-text">{p.name}</span>
+                  <span className={cx('block text-[11px]', on ? 'text-good' : 'text-faint')}>{on ? 'Obtenu' : p.breed || '—'}</span></span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="mt-4 flex justify-end"><button type="button" className="btn btn-primary" onClick={onClose}>Terminé</button></div>
     </Modal>
   );
 }

@@ -1,7 +1,7 @@
 // Mise en page : le cadre commun de Vibe Design (AppShell).
 import { useEffect, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
-import { Map, Trophy, Coins, Timer, Settings, History, Hammer, PawPrint, Bone, Tags, ChartColumn } from 'lucide-react';
+import { Map, Trophy, Coins, Timer, Settings, History, Hammer, PawPrint, Bone, Tags, ChartColumn, Users } from 'lucide-react';
 import { AppShell, SidebarSection, StatusRow, type NavItem } from 'vibe-design';
 import { useMeta } from '@/lib/queries';
 
@@ -25,6 +25,7 @@ export function Layout({ children }: { children: ReactNode }) {
     { to: '/hdv/marche', label: 'Marché', icon: Coins, group: 'Hôtel des ventes', mobile: 'more' },
     { to: '/hdv/en-vente', label: 'En vente', icon: Tags, group: 'Hôtel des ventes', mobile: 'more' },
     { to: '/hdv/ventes', label: 'Historique des ventes', short: 'Ventes', icon: ChartColumn, group: 'Hôtel des ventes', mobile: 'more' },
+    { to: '/divers/personnages', label: 'Mes personnages', short: 'Persos', icon: Users, group: 'Divers', mobile: 'more' },
     { to: '/reglages', label: 'Réglages', icon: Settings, mobile: 'more', bottom: true },
   ];  const status = (
     <SidebarSection title="État">

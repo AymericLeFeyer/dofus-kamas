@@ -66,6 +66,12 @@ const MIGRATIONS = [
      price INTEGER NOT NULL, listed_at TEXT NOT NULL, sold_at TEXT, note TEXT NOT NULL DEFAULT ''
    );
    CREATE INDEX listings_sold ON listings(sold_at);`,
+  // mes personnages (classe, niveau, prospection, skin) ; la team farm et les familiers obtenus les désignent par id
+  `CREATE TABLE characters (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, breed TEXT NOT NULL DEFAULT '', level INTEGER NOT NULL DEFAULT 200,
+     pp INTEGER NOT NULL DEFAULT 100, skin TEXT, skin_link TEXT, position INTEGER NOT NULL DEFAULT 0
+   );
+   ALTER TABLE pet_candidates ADD COLUMN obtained_by TEXT NOT NULL DEFAULT '[]';`,
 ];
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;

@@ -14,7 +14,7 @@ const SECURITY_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
   'referrer-policy': 'same-origin',
-  'content-security-policy': `default-src 'self'; img-src 'self' data: ${new URL(DOFUSDB_URL).origin}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self'`,
+  'content-security-policy': `default-src 'self'; img-src 'self' data: https: ${new URL(DOFUSDB_URL).origin}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self'`,
 };
 
 const MIME: Record<string, string> = {

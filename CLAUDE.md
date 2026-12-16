@@ -4,6 +4,7 @@ Outil perso pour gagner des kamas sur Dofus, en sections :
 - **Farm** : kamas/heure par sous-zone, team de 8 persos, estimations projetées sur la prospection actuelle (`currentTeam`).
 - **Familiers** : Nourriture (prix max rentable des ressources), Candidats (revente niveau 100).
 - **Équipements** : Brisage (`shared/gear.ts`, `pages/Breaking.tsx`, `components/Gear.tsx`). Craft FM Revente (`pages/CraftFm.tsx`, champs `fmCost`/`fmPrice`) est retiré du menu et des routes le temps que l'utilisateur revoie son fonctionnement.
+- **Divers** : **Mes personnages** (`pages/CharactersPage.tsx`, table `characters`) : classe, niveau, prospection, skin ; glissés dans la team farm.
 - **Hôtel des ventes** (`/hdv/*`) : **Marché** (`pages/Prices.tsx`, prix HDV datés partagés par tout, table `prices`, tes relevés + Huzounet), **En vente** (`pages/OnSale.tsx`, table `listings`), **Historique des ventes** (`pages/SalesHistory.tsx`). Onglets Ressources / Consommables / Équipements / Animaux (`shared/hdv.ts`).
 
 Ex-« Dofus Farm » : le dossier local, le volume Docker `dofus-farm-data` et le fichier `dofus-farm.db` gardent l'ancien nom (données existantes).
@@ -32,8 +33,14 @@ Ex-« Dofus Farm » : le dossier local, le volume Docker `dofus-farm-data` et le
 - Obtention d'un familier : `GET /api/market/catalogue?server=<id>&item=<id>` → bloc `exchange` (PNJ, position, conditions, `oncePerCharacter`, ingrédients id/quantité/échangeable). Au clic « Remplir depuis Huzounet » (`POST /api/pets/candidates/:id/huzounet`) : première ressource et sa quantité, détail ajouté à la note.
 - Usage perso uniquement (ses mentions interdisent la réutilisation) : jamais republié.
 
+## Personnages et team farm
+- `characters` (nom, classe parmi `BREEDS`, niveau, PP, `skin` = image en data URL WebP 160 px ou adresse https, `skin_link` = lien Barbofus). Au premier démarrage, `seedCharacters` crée les personnages depuis l'ancienne `settings.team` (drapeau `charactersSeeded`).
+- `settings.farmTeam` (ids, 1 à 8, `PUT /api/characters`) ; `syncTeam` recalcule `settings.team` (nom + PP) à chaque changement : les calculs de farm lisent toujours `team`. Les Réglages ne font plus que résumer la team.
+- Barbofus dessine ses skins dans le navigateur (pas d'image derrière un lien) : on dépose l'image exportée ; sinon pastille de couleur aux initiales de la classe (`CharAvatar`). CSP : `img-src https:` pour les skins donnés par adresse ; les images déposées sont lues en `data:` (pas de `blob:`).
+- Candidats : `pet_candidates.obtained_by` (ids des personnages qui ont obtenu le familier), bouton « Obtenu ».
+
 ## Hôtel des ventes
-- Catégorie d'un objet = son nom de type rapproché de `GET huzounet.fr/api/market/types` (familles resources/runes → Ressources, equipment/cosmetics → Équipements, consumables → Consommables ; Familier, Montilier, Dragodinde, Muldo, Volkorne, Monture domptée → Animaux ; type inconnu → Ressources). Liste gardée un jour dans `settings.huzTypes` (`huzCategories`). Les tests posent ce cache pour ne pas appeler le réseau.
+- Catégorie d'un objet = son nom de type rapproché de `GET huzounet.fr/api/market/types` (familles resources/runes → Ressources, equipment/cosmetics → Équipements, consumables → Consommables ; Familier, Montilier, Dragodinde, Muldo, Volkorne, Monture domptée → Animaux ; type inconnu → Ressources). Liste gardée un jour dans `settings.huzTypes` (`huzCategories`). Les tests posent ce cache pour ne pas appeler le réseau ; `npm test` tourne sur une base en mémoire (`DB_FILE=:memory:`), jamais sur `data/`.
 - `listings` : une ligne = `count` lots de `lot` (1/10/100/1000) à `price` le lot, `listed_at`, `sold_at` (null = en vente). Mise en vente à plusieurs lignes (`POST /api/listings`, bouton étiquette sur le Marché et les drops d'une zone), modification groupée (`PUT /api/listings` : prix, vendu, remis en vente), vente partielle (`POST /api/listings/:id/sell` découpe la ligne), retrait (`POST /api/listings/delete` : le serveur ne lit pas le corps des DELETE).
 - En vente : cases, Maj + clic = plage. Historique : délai de vente par lot (moyen, médian = « en général »), kamas/lots par jour (barres SVG faites main), jour à l'heure de Paris (`dayOf`).
 

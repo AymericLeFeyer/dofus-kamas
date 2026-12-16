@@ -1,11 +1,12 @@
-// Réglages : ta team, la formule de prospection, l'écoulement, DofusDB, et le raccourci clavier du compteur.
+// Réglages : résumé de la team farm, la formule de prospection, l'écoulement, DofusDB, et le raccourci clavier du compteur.
 import { useState } from 'react';
-import { Plus, RefreshCw, Copy } from 'lucide-react';
+import { RefreshCw, Copy } from 'lucide-react';
+import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { PageHeader, Panel, Segmented, ThemePicker, cx, fmt } from 'vibe-design';
 import { useAction, useMeta, useSaveSettings } from '@/lib/queries';
 import { api } from '@/lib/api';
-import { multiplier, teamTotal } from '@shared/farm.ts';
+import { teamTotal } from '@shared/farm.ts';
 import { HUZ_SERVERS } from '@shared/types.ts';
 import { NumInput } from '@/components/ui';
 import { dateTimeFr } from '@/lib/format';
@@ -17,33 +18,20 @@ export function SettingsPage() {
   const s = meta.data?.settings;
   if (!s) return null;
   const team = s.team;
-  const setTeam = (t: typeof team) => save.mutate({ team: t });
   const url = `${location.origin}/api/live/fight`;
 
   return (
     <div className="space-y-4">
       <PageHeader title="Réglages" />
       <div className="grid gap-4 xl:grid-cols-2">
-        <Panel title="Ma team actuelle" right={<span className="text-[12px] text-muted">base de toutes les estimations</span>}>
+        <Panel title="Ma team farm" right={<Link to="/divers/personnages" className="text-[12px] text-hud hover:underline">Mes personnages →</Link>}>
           <div className="mb-3 flex items-baseline gap-3 rounded-lg border border-line bg-panel-2 px-3 py-2">
             <span className="label">Prospection totale</span>
             <span className="num text-xl font-semibold text-hud">{fmt(teamTotal(team.map((m) => m.pp)))}</span>
             <span className="text-[12px] text-muted">{team.length} perso{team.length > 1 ? 's' : ''} · {fmt(teamTotal(team.map((m) => m.pp)) / team.length)} PP en moyenne</span>
           </div>
-          <div className="space-y-1.5">
-            {team.map((m, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="num w-5 text-[11px] text-faint">{i + 1}</span>
-                <input defaultValue={m.name} key={m.name} className="!py-1 min-w-0 flex-1 text-[13px]" maxLength={40}
-                  onBlur={(e) => e.target.value !== m.name && setTeam(team.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-                <span className="label">PP</span>
-                <NumInput value={m.pp} className="!w-20" onCommit={(v) => setTeam(team.map((x, j) => (j === i ? { ...x, pp: v ?? 0 } : x)))} />
-                <span className="num w-14 text-right text-[11px] text-muted" title="Multiplicateur de drop">×{fmt(multiplier(m.pp, s.formula), 2)}</span>
-                <button type="button" className="btn !px-1.5 !py-0.5 text-[11px]" disabled={team.length <= 1} onClick={() => setTeam(team.filter((_, j) => j !== i))} title="Retirer">−</button>
-              </div>
-            ))}
-            {team.length < 8 && <button type="button" className="btn mt-1" onClick={() => setTeam([...team, { name: `Perso ${team.length + 1}`, pp: team.at(-1)?.pp ?? 100 }])}><Plus size={13} />Ajouter un personnage</button>}
-          </div>
+          <p className="text-[13px] text-muted">{team.map((m) => `${m.name} (${fmt(m.pp)} PP)`).join(' · ')}</p>
+          <p className="mt-2 text-[12px] text-faint">Les personnages, leur prospection et la team farm se gèrent dans Divers › Mes personnages.</p>
         </Panel>
 
         <Panel title="Calculs">

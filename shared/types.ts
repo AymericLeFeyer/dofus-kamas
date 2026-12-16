@@ -26,6 +26,8 @@ export interface Settings {
   /** Familiers : ressources favorites (par nom), affichées en premier. */
   /** Familiers : ressources cachées de la Nourriture (jamais rentables), par nom. */
   petHidden: string[];
+  /** Team farm : ids des personnages (Mes personnages), dans l'ordre ; `team` en est recalculée. */
+  farmTeam: number[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -40,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   petCroquette: 20000,
   petBudget: null,
   petHidden: [],
+  farmTeam: [],
 };
 
 export interface ZoneSummary {
@@ -203,6 +206,8 @@ export interface PetCandidate {
   useObtain: boolean;
   /** Succès requis, remarques. */
   note: string;
+  /** Personnages qui ont déjà obtenu ce familier (ids). */
+  obtainedBy: number[];
   /** D'où vient le familier selon DofusDB (null : pas encore lu). */
   sources: PetSource[] | null;
 }
@@ -233,3 +238,12 @@ export interface Listing {
 export interface ListingItem extends Item { category: HdvCategory }
 
 export interface Listings { listings: Listing[]; items: Record<number, ListingItem>; prices: Record<number, Price> }
+
+/** Classes jouables. */
+export const BREEDS = ['Crâ', 'Ecaflip', 'Eliotrope', 'Eniripsa', 'Enutrof', 'Féca', 'Forgelance', 'Huppermage', 'Iop', 'Osamodas',
+  'Ouginak', 'Pandawa', 'Roublard', 'Sacrieur', 'Sadida', 'Sram', 'Steamer', 'Xélor', 'Zobal'] as const;
+
+/** Un de mes personnages. `skin` : image (data URL ou adresse) ; `skinLink` : lien Barbofus, ouvert au clic. */
+export interface Character { id: number; name: string; breed: string; level: number; pp: number; skin: string | null; skinLink: string | null }
+
+export interface Characters { characters: Character[]; farmTeam: number[] }

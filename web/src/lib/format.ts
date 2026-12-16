@@ -1,12 +1,18 @@
 // Mise en forme propre au farm : kamas, taux, dates.
 import { fmt } from 'vibe-design';
 
-/** Montant complet, chiffres groupés par trois avec des espaces : « 2 815 000 », « 9 742 », « 4,5 ». */
-export function kamas(v: number | null | undefined): string {
+/** Symbole des kamas, collé au montant par une espace insécable. */
+export const KAMA = '\u00a0₭';
+
+/** Montant sans unité, chiffres groupés par trois : « 2 815 000 », « 4,5 » (placeholders des champs de saisie). */
+export function kamasN(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return '—';
   const a = Math.abs(v);
   return fmt(v, a < 10 && a % 1 ? 1 : 0);
 }
+
+/** Montant affiché avec son unité : « 2 815 000 ₭ ». */
+export const kamas = (v: number | null | undefined): string => (v == null || !Number.isFinite(v) ? '—' : kamasN(v) + KAMA);
 
 /** Taux 0–1 → « 59 % », « 4,5 % », « 0,12 % ». */
 export function rate(v: number | null | undefined): string {

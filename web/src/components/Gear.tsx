@@ -7,7 +7,7 @@ import { craftCost, evalGear, type GearEval } from '@shared/gear.ts';
 import type { Break, Gear, GearData, Item, Settings } from '@shared/types.ts';
 import { api } from '@/lib/api';
 import { useRefresh } from '@/lib/queries';
-import { dateFr, dateTimeFr, kamas } from '@/lib/format';
+import { dateFr, dateTimeFr, kamas, kamasN } from '@/lib/format';
 import { ItemIcon, NumInput, Th, Td } from './ui';
 import { HuzAllButton, HuzButton, priceOrigin } from './Huz';
 
@@ -115,7 +115,7 @@ export function GearDetail({ g, d, e, onClose }: { g: Gear; d: GearData; e: Gear
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Prix HDV (achat)"><span className="flex items-center gap-0.5"><NumInput value={e.buy} placeholder="—" className="!w-28" title={priceOrigin(d.prices[g.itemId])} onCommit={(v) => savePrice(g.itemId, { price: v })} /><HuzButton itemId={g.itemId} price={d.prices[g.itemId]} /></span></Field>
             <Field label="Ventes 30 j"><NumInput value={e.sales30} placeholder="—" className="!w-24" onCommit={(v) => savePrice(g.itemId, { sales30: v == null ? null : Math.round(v) })} /></Field>
-            <Field label="Coût du craft forcé"><NumInput value={g.craftManual} placeholder={craft.cost != null ? `calculé : ${kamas(craft.cost)}` : 'à saisir'} className="!w-36" onCommit={(v) => saveGear(g.itemId, { craftManual: v == null ? null : Math.round(v) })} title="Vide : coût calculé avec les prix HDV des ressources. Rempli : ta valeur remplace le calcul (ressources en stock, prix manquant…)" /></Field>
+            <Field label="Coût du craft forcé"><NumInput value={g.craftManual} placeholder={craft.cost != null ? `calculé : ${kamasN(craft.cost)}` : 'à saisir'} className="!w-36" onCommit={(v) => saveGear(g.itemId, { craftManual: v == null ? null : Math.round(v) })} title="Vide : coût calculé avec les prix HDV des ressources. Rempli : ta valeur remplace le calcul (ressources en stock, prix manquant…)" /></Field>
           </div>
           {g.ingredients?.length ? (
             <div>

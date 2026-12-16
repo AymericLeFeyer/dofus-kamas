@@ -9,12 +9,12 @@ import { CROQUETTE_XP, PET_XP_100, maxUnitPrice, unitsTo100 } from '@shared/pets
 import { useSavePrice } from '@/components/Gear';
 import { ItemIcon, NumInput, Th, Td } from '@/components/ui';
 import { HuzAllButton, HuzButton, priceOrigin } from '@/components/Huz';
-import { dateTimeFr, kamas } from '@/lib/format';
+import { dateTimeFr, kamas, KAMA } from '@/lib/format';
 
 const PAGE = 150;
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 /** Prix unitaire lisible : décimales sous 10 kamas. */
-const unit = (v: number) => (v < 10 ? fmt(v, v < 1 ? 2 : 1) : kamas(v));
+const unit = (v: number) => (v < 10 ? fmt(v, v < 1 ? 2 : 1) + KAMA : kamas(v));
 
 export function Pets() {
   const meta = useMeta();

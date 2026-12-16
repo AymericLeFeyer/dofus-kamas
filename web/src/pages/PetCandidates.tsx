@@ -9,7 +9,7 @@ import { evalCandidate, sourceSummary, type Acquisition, type CandidateEval } fr
 import type { Item, PetCandidate, Price } from '@shared/types.ts';
 import { useSavePrice } from '@/components/Gear';
 import { ItemIcon, NumInput, Th, Td } from '@/components/ui';
-import { kamas } from '@/lib/format';
+import { kamas, kamasN } from '@/lib/format';
 import { HuzAllButton, HuzButton, priceOrigin } from '@/components/Huz';
 
 type Sort = 'gain' | 'marge' | 'ventes' | 'nom';
@@ -209,7 +209,7 @@ function ObtainModal({ c, items, prices, onSave, onClose }: {
               <span className="flex items-center gap-0.5"><NumInput value={rp} placeholder="—" disabled={c.obtainItem == null} title={priceOrigin(c.obtainItem != null ? prices[c.obtainItem] : null)} onCommit={(v) => c.obtainItem != null && savePrice(c.obtainItem, { price: v })} />
                 {c.obtainItem != null && <HuzButton itemId={c.obtainItem} price={prices[c.obtainItem]} />}</span></label>
             <label className="flex flex-col gap-1"><span className="label">Ou coût saisi</span>
-              <NumInput value={c.obtainManual} placeholder={rp != null ? kamas(rp * c.obtainQty) : '—'} onCommit={(v) => onSave({ obtainManual: v == null ? null : Math.round(v) })} /></label>
+              <NumInput value={c.obtainManual} placeholder={rp != null ? kamasN(rp * c.obtainQty) : '—'} onCommit={(v) => onSave({ obtainManual: v == null ? null : Math.round(v) })} /></label>
           </div>
           <Sources c={c} />
           <label className="flex flex-col gap-1"><span className="label">Succès requis, remarques</span>

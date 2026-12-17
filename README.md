@@ -1,6 +1,6 @@
 # Dofus Kamas
 
-[![Vibe Design](https://img.shields.io/badge/Vibe%20Design-1.7.0-0ea5e9)](https://github.com/AymericLeFeyer/vibe-design)
+[![Vibe Design](https://img.shields.io/badge/Vibe%20Design-1.9.0-0ea5e9)](https://github.com/AymericLeFeyer/vibe-design)
 
 **Où gagner le plus de kamas ?** Trois sections :
 

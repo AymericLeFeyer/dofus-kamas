@@ -26,6 +26,8 @@ export interface Settings {
   /** Familiers : ressources favorites (par nom), affichées en premier. */
   /** Familiers : ressources cachées de la Nourriture (jamais rentables), par nom. */
   petHidden: string[];
+  /** Ressources favorites (Nourriture) : en tête de liste, par nom. */
+  petFavorites: string[];
   /** Team farm : ids des personnages (Mes personnages), dans l'ordre ; `team` en est recalculée. */
   farmTeam: number[];
 }
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   petCroquette: 20000,
   petBudget: null,
   petHidden: [],
+  petFavorites: [],
   farmTeam: [],
 };
 

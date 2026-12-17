@@ -298,6 +298,7 @@ const SettingsInput = z.object({
   petCroquette: z.number().min(0).max(1e9),
   petBudget: z.number().min(0).max(1e12).nullable(),
   petHidden: z.array(z.string().max(200)).max(5000),
+  petFavorites: z.array(z.string().max(200)).max(5000),
 }).partial();
 
 route('PUT', '/api/settings', ({ body }): Settings => {

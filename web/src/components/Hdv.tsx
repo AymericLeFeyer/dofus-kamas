@@ -5,10 +5,10 @@ import { toast } from 'sonner';
 import { Segmented, cx } from 'vibe-design';
 import { api } from '@/lib/api';
 import { usePrices, useRefresh } from '@/lib/queries';
-import { ItemIcon, Modal, NumInput } from '@/components/ui';
+import { ItemIcon, Modal, NumInput, Td } from '@/components/ui';
 import { kamas, kamasN } from '@/lib/format';
-import { HDV_CATEGORIES, LOTS } from '@shared/hdv.ts';
-import type { HdvCategory, Item } from '@shared/types.ts';
+import { HDV_CATEGORIES, LOTS, listingProfit } from '@shared/hdv.ts';
+import type { HdvCategory, Item, Listing } from '@shared/types.ts';
 
 type Tab = HdvCategory | 'all';
 
@@ -142,5 +142,14 @@ export function SellModal({ item: given, lot = 100, hint, onClose }: { item?: Pi
         </div>
       )}
     </Modal>
+  );
+}
+
+/** Bénéfice d'une ligne (net de taxe, moins le coût engagé) ; grisé tant que le coût n'est pas renseigné. */
+export function ProfitTd({ l, tax }: { l: Listing; tax: number }) {
+  const p = listingProfit(l, tax);
+  return (
+    <Td className={cx(l.cost == null ? 'text-faint' : p < 0 ? 'text-bad' : 'text-good')}
+      title={l.cost == null ? 'Coût non renseigné : seulement le total moins la taxe' : `${kamas(p / l.count)} par lot`}>{kamas(p)}</Td>
   );
 }

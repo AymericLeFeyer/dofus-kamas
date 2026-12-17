@@ -233,9 +233,10 @@ export interface HuzResult { updated: number; missing: number; stale: number; ke
 export type HdvCategory = 'ressources' | 'consommables' | 'equipements' | 'animaux';
 
 /** Une ligne mise en vente : `count` lots de `lot` unités, à `price` kamas le lot. */
+/** Une ligne à l'HDV : `count` lots de `lot` à `price` le lot ; `cost` = montant engagé pour obtenir un lot (null = pas renseigné). */
 export interface Listing {
   id: number; itemId: number; lot: number; count: number; price: number;
-  listedAt: string; soldAt: string | null; note: string;
+  listedAt: string; soldAt: string | null; note: string; cost: number | null;
 }
 
 export interface ListingItem extends Item { category: HdvCategory }

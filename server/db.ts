@@ -72,6 +72,8 @@ const MIGRATIONS = [
      pp INTEGER NOT NULL DEFAULT 100, skin TEXT, skin_link TEXT, position INTEGER NOT NULL DEFAULT 0
    );
    ALTER TABLE pet_candidates ADD COLUMN obtained_by TEXT NOT NULL DEFAULT '[]';`,
+  // hôtel des ventes : montant engagé pour obtenir un lot (craft, achat…), null = pas renseigné
+  `ALTER TABLE listings ADD COLUMN cost INTEGER;`,
 ];
 
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;

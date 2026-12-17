@@ -557,6 +557,7 @@ route('DELETE', '/api/pets/candidates/:id', ({ params }) => { run('DELETE FROM p
 const toListing = (r: Record<string, unknown>): Listing => ({
   id: r.id as number, itemId: r.item_id as number, lot: r.lot as number, count: r.count as number, price: r.price as number,
   listedAt: r.listed_at as string, soldAt: (r.sold_at as string | null) ?? null, note: r.note as string,
+  cost: (r.cost as number | null) ?? null,
 });
 
 route('GET', '/api/listings', async ({ query }): Promise<Listings> => {
@@ -584,7 +585,7 @@ route('POST', '/api/listings', async ({ body }) => {
   return { ok: true };
 });
 
-/** Modification groupée : prix du lot, vendu (date) ou remis en vente (null), date de mise en vente. */
+/** Modification groupée : prix du lot, coût d'un lot (null = effacé), vendu (date) ou remis en vente (null), date de mise en vente. */
 route('PUT', '/api/listings', ({ body }) => {
   const b = parse(z.object({
     ids: z.array(z.number().int().positive()).min(1).max(5000),
@@ -592,6 +593,7 @@ route('PUT', '/api/listings', ({ body }) => {
     soldAt: Iso.nullable().optional(),
     listedAt: Iso.optional(),
     note: z.string().max(500).optional(),
+    cost: z.number().int().min(0).max(1e12).nullable().optional(),
   }), body);
   const marks = b.ids.map(() => '?').join(',');
   tx(() => {
@@ -599,6 +601,7 @@ route('PUT', '/api/listings', ({ body }) => {
     if (b.soldAt !== undefined) run(`UPDATE listings SET sold_at=? WHERE id IN (${marks})`, b.soldAt, ...b.ids);
     if (b.listedAt !== undefined) run(`UPDATE listings SET listed_at=? WHERE id IN (${marks})`, b.listedAt, ...b.ids);
     if (b.note !== undefined) run(`UPDATE listings SET note=? WHERE id IN (${marks})`, b.note, ...b.ids);
+    if (b.cost !== undefined) run(`UPDATE listings SET cost=? WHERE id IN (${marks})`, b.cost, ...b.ids);
   });
   return { ok: true };
 });
@@ -615,7 +618,7 @@ route('POST', '/api/listings/:id/sell', ({ params, body }) => {
     if (b.count === l.count) run('UPDATE listings SET sold_at=? WHERE id=?', at, lid);
     else {
       run('UPDATE listings SET count=count-? WHERE id=?', b.count, lid);
-      run('INSERT INTO listings(item_id,lot,count,price,listed_at,sold_at,note) VALUES(?,?,?,?,?,?,?)', l.item_id, l.lot, b.count, l.price, l.listed_at, at, l.note);
+      run('INSERT INTO listings(item_id,lot,count,price,listed_at,sold_at,note,cost) VALUES(?,?,?,?,?,?,?,?)', l.item_id, l.lot, b.count, l.price, l.listed_at, at, l.note, l.cost);
     }
   });
   return { ok: true };

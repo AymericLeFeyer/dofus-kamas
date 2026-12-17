@@ -137,14 +137,17 @@ test('hôtel des ventes : mise en vente par lots, vente partielle, vendu groupé
   assert.equal(open.items[519].category, 'ressources');
   const hundred = open.listings.find((l: { lot: number }) => l.lot === 100);
   const thousand = open.listings.find((l: { lot: number }) => l.lot === 1000);
+  await call('PUT', '/api/listings', { ids: [hundred.id], cost: 1500 });
   await call('POST', `/api/listings/${hundred.id}/sell`, { count: 4, soldAt: '2026-12-12T10:00:00Z' });
   await assert.rejects(call('POST', `/api/listings/${hundred.id}/sell`, { count: 50 }), /Seulement 10 lots/);
   await call('PUT', '/api/listings', { ids: [thousand.id], price: 45000 });
+  await call('PUT', '/api/listings', { ids: [hundred.id], cost: 1200 });
   await call('PUT', '/api/listings', { ids: [thousand.id], soldAt: '2026-12-13T10:00:00Z' });
   open = await call('GET', '/api/listings?status=open');
   assert.deepEqual(open.listings.map((l: { count: number }) => l.count), [10]);
   const sold = await call('GET', '/api/listings?status=sold');
-  assert.deepEqual(sold.listings.map((l: { count: number; price: number }) => [l.count, l.price]), [[3, 45000], [4, 5000]]);
+  assert.deepEqual(sold.listings.map((l: { count: number; price: number; cost: number | null }) => [l.count, l.price, l.cost]), [[3, 45000, null], [4, 5000, 1500]]);
+  assert.equal(open.listings[0].cost, 1200);
   await call('POST', '/api/listings/delete', { ids: [hundred.id] });
   assert.equal((await call('GET', '/api/listings?status=open')).listings.length, 0);
   await assert.rejects(call('POST', '/api/listings', { itemId: 519, lines: [{ lot: 50, count: 1, price: 1 }] }));

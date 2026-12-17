@@ -5,15 +5,16 @@ import { CheckCheck, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Empty, PageHeader, Panel, cx, fmt } from 'vibe-design';
 import { api } from '@/lib/api';
-import { useListings, useRefresh } from '@/lib/queries';
+import { useListings, useMeta, useRefresh } from '@/lib/queries';
 import { ItemIcon, Modal, NumInput, Td, Th } from '@/components/ui';
-import { HdvTabs, SellModal, countByCategory, fromLocalInput, toLocalInput, useTab } from '@/components/Hdv';
+import { HdvTabs, ProfitTd, SellModal, countByCategory, fromLocalInput, toLocalInput, useTab } from '@/components/Hdv';
 import { dateFr, daysSince, kamas } from '@/lib/format';
-import { listingTotal } from '@shared/hdv.ts';
+import { listingProfit, listingTotal } from '@shared/hdv.ts';
 import type { Listing } from '@shared/types.ts';
 
 export function OnSale() {
   const data = useListings('open');
+  const tax = useMeta().data?.settings.hdvTax ?? 0.02;
   const refresh = useRefresh();
   const [tab, setTab] = useTab('envente:hdv');
   const [q, setQ] = useState('');
@@ -22,6 +23,7 @@ export function OnSale() {
   const [adding, setAdding] = useState(false);
   const [partial, setPartial] = useState<Listing | null>(null);
   const [bulkPrice, setBulkPrice] = useState<number | null>(null);
+  const [bulkCost, setBulkCost] = useState<number | null>(null);
   const [soldAt, setSoldAt] = useState(() => toLocalInput(new Date().toISOString()));
   const d = data.data;
 
@@ -84,6 +86,10 @@ export function OnSale() {
               <NumInput value={bulkPrice} min={1} placeholder="prix du lot" className="!w-32" onCommit={(v) => setBulkPrice(v == null ? null : Math.round(v))} />
               <button type="button" className="btn !py-1" disabled={!bulkPrice} onClick={() => { update(picked.map((l) => l.id), { price: bulkPrice }, 'Prix changé'); setBulkPrice(null); }}>Changer le prix</button>
             </span>
+            <span className="flex items-center gap-1.5">
+              <NumInput value={bulkCost} placeholder="coût d'un lot" className="!w-32" onCommit={(v) => setBulkCost(v == null ? null : Math.round(v))} />
+              <button type="button" className="btn !py-1" disabled={bulkCost == null} onClick={() => { update(picked.map((l) => l.id), { cost: bulkCost }, 'Coût renseigné'); setBulkCost(null); }}>Coût engagé</button>
+            </span>
             <button type="button" className="btn !py-1 hover:!text-bad" onClick={remove}><Trash2 size={13} />Retirer</button>
             <button type="button" className="ml-auto text-faint hover:text-text" onClick={() => setSel(new Set())} title="Tout décocher"><X size={14} /></button>
           </div>
@@ -103,6 +109,8 @@ export function OnSale() {
                   <Th>Prix du lot</Th>
                   <Th title="Prix du lot ÷ taille du lot, comparé au prix du Marché">Prix unitaire</Th>
                   <Th>Total</Th>
+                  <Th title="Montant engagé pour obtenir un lot (craft, achat…) : sert au bénéfice dans l'historique des ventes">Coût / lot</Th>
+                  <Th title={`Total − taxe de mise en vente (${fmt(tax * 100)} %) − coût engagé`}>Bénéfice</Th>
                   <Th>Mis en vente</Th>
                   <Th className="pr-4" />
                 </tr>
@@ -129,13 +137,15 @@ export function OnSale() {
                         {kamas(unit)}{gap != null && <span className={cx('ml-1.5 text-[11px]', gap > 0 ? 'text-warn' : 'text-good')}>{gap >= 0 ? '+' : ''}{fmt(gap * 100)} %</span>}
                       </Td>
                       <Td className="font-semibold">{kamas(listingTotal(l))}</Td>
+                      <Td className="w-32"><NumInput value={l.cost} placeholder="—" onCommit={(v) => v !== l.cost && update([l.id], { cost: v == null ? null : Math.round(v) })} /></Td>
+                      <ProfitTd l={l} tax={tax} />
                       <Td className={cx(age > 7 && 'text-warn')} title={new Date(l.listedAt).toLocaleString('fr-FR')}>{dateFr(l.listedAt)} <span className="text-[11px] text-faint">· {fmt(Math.floor(age))} j</span></Td>
                       <Td className="pr-4"><button type="button" className="btn !px-2 !py-0.5 text-[12px]" onClick={() => setPartial(l)} title="Une partie des lots s'est vendue">Vendre…</button></Td>
                     </tr>
                   );
                 })}
               </tbody>
-              <tfoot className="border-t border-line"><tr><Td className="pl-4" /><Td className="!text-left font-sans text-muted">{rows.length} ligne{rows.length > 1 ? 's' : ''}</Td><Td /><Td>{fmt(rows.reduce((a, l) => a + l.count, 0))}</Td><Td /><Td /><Td className="font-semibold">{kamas(total)}</Td><Td /><Td className="pr-4" /></tr></tfoot>
+              <tfoot className="border-t border-line"><tr><Td className="pl-4" /><Td className="!text-left font-sans text-muted">{rows.length} ligne{rows.length > 1 ? 's' : ''}</Td><Td /><Td>{fmt(rows.reduce((a, l) => a + l.count, 0))}</Td><Td /><Td /><Td className="font-semibold">{kamas(total)}</Td><Td /><Td className="font-semibold">{kamas(rows.reduce((a, l) => a + listingProfit(l, tax), 0))}</Td><Td /><Td className="pr-4" /></tr></tfoot>
             </table>
           </div>
         </Panel>
